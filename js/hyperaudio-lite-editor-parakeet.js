@@ -1,7 +1,7 @@
 /**
  * hyperaudio-lite-editor-parakeet.js
  * (C) The Hyperaudio Project
- * @version 1.3.46 — last changed in release 1.3.46
+ * @version 1.3.56 — last changed in release 1.3.56
  * @license AGPL-3.0-only
  *
  * Hugging Face cloud transcription (#307, #777, #760) — speech models served
@@ -123,16 +123,6 @@ let parakeetHfTranscriptionMeta = {};
 class ParakeetHFService extends HTMLElement {
   constructor() {
     super();
-  }
-
-  clearMediaUrl(event) {
-    event.preventDefault();
-    document.querySelector('#parakeet-hf-media').value = "";
-  }
-
-  clearFilePicker(event) {
-    event.preventDefault();
-    document.querySelector('#parakeet-hf-file').value = "";
   }
 
   updatePlayerWithLocalFile() {
@@ -263,8 +253,7 @@ class ParakeetHFService extends HTMLElement {
 customElements.define('parakeet-hf-service', ParakeetHFService);
 
 function addParakeetHFListeners(el) {
-  document.querySelector('#parakeet-hf-file').addEventListener('change', el.clearMediaUrl);
-  document.querySelector('#parakeet-hf-media').addEventListener('change', el.clearFilePicker);
+  // choosing a file clears the URL and a URL the file: transcribe-sources.js (#599)
   document.querySelector('#parakeet-hf-file').addEventListener('change', el.updatePlayerWithLocalFile);
 
   document.querySelector('#parakeet-hf-submit-btn').addEventListener('click', (event) => {

@@ -148,7 +148,9 @@ Three pieces in `index.html`:
    `<details class="url-source">` with the URL field, the model and language
    selects, and the submit, which is a `<label for="transcribe-modal">` that
    closes the dialog when clicked and is held back with the `btn-disabled`
-   class until there is a key and a file or URL.
+   class until there is a key and a file or URL. The file and URL fields
+   clear each other, and are emptied once a transcription has started,
+   without the engine doing anything (`js/transcribe-sources.js`).
 2. **A tab** in `#local-group` or `#cloud-group` in the Transcribe modal: a
    radio with `name="local_tabs"` or `name="cloud_tabs"` and an `aria-label`,
    which is the name the dialog remembers the chosen engine by, then a
