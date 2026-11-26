@@ -82,12 +82,15 @@ test('a file left in the input from an earlier run names the new project and is 
   // the dialog still holds interview.wav, and the user transcribes it as it stands
   const left = await page.evaluate(() => [...document.querySelector('#deepgram-file').files].map((f) => f.name));
   if (left.length === 0) {
-    // the input was emptied after the first run: put the file back without a change event
+    // the input was emptied after the first run (#599): put the file back
+    // without a change event, which is what this test is about, and let the
+    // Transcribe button see it through the URL field's input event
     await page.evaluate(async () => {
       const input = document.querySelector('#deepgram-file');
       const t = new DataTransfer();
       t.items.add(new File([new Uint8Array(64)], 'interview.wav', { type: 'audio/wav' }));
       input.files = t.files;
+      document.querySelector('#deepgram-media').dispatchEvent(new Event('input', { bubbles: true }));
     });
   } else {
     expect(left).toEqual(['interview.wav']);

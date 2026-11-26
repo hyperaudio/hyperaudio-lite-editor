@@ -1,7 +1,7 @@
 /**
  * hyperaudio-lite-editor-deepgram.js
  * (C) The Hyperaudio Project
- * @version 1.3.46 — last changed in release 1.3.46
+ * @version 1.3.56 — last changed in release 1.3.56
  * @license AGPL-3.0-only
  */
 
@@ -88,16 +88,6 @@ class DeepgramService extends HTMLElement {
     populateLanguagesForModel(DEEPGRAM_MODELS[0].value);
   }
 
-  clearMediaUrl(event) {
-    event.preventDefault();
-    document.querySelector('#deepgram-media').value = "";
-  }
-
-  clearFilePicker(event) {
-    event.preventDefault();
-    document.querySelector('#deepgram-file').value = "";
-  }
-  
   updatePlayerWithLocalFile(event) {
     const file = document.querySelector('#deepgram-file').files[0];
     // Create a new FileReader instance
@@ -223,8 +213,7 @@ class DeepgramService extends HTMLElement {
 customElements.define('deepgram-service', DeepgramService);
 
 function addModalEventListeners(modal) {
-  document.querySelector('#deepgram-file').addEventListener('change',modal.clearMediaUrl);
-  document.querySelector('#deepgram-media').addEventListener('change',modal.clearFilePicker);
+  // choosing a file clears the URL and a URL the file: transcribe-sources.js (#599)
   document.querySelector('#transcribe-btn').addEventListener('click', (event) => {
     if (document.querySelector('#transcribe-btn').classList.contains('btn-disabled')) {
       return;
