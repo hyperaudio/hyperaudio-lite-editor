@@ -302,4 +302,14 @@ test('the hover card shows a portrait poster whole, and a landscape one as befor
   const landscape = await thumbBox();
   expect(landscape.tall).toBe(false);
   expect(landscape.w / landscape.h).toBeCloseTo(16 / 9, 1);
+
+  // a 4:3 picture keeps its proportions too, rather than losing a band at
+  // the top and bottom to the 16:9 box (#834)
+  await plant(320, 240);
+  await page.reload();
+  await page.waitForSelector('#file-picker .recents-row .file-item');
+  const fourByThree = await thumbBox();
+  expect(fourByThree.tall).toBe(false);
+  expect(fourByThree.w / fourByThree.h).toBeCloseTo(4 / 3, 1);
+  expect(fourByThree.cardBottom).toBeLessThanOrEqual(fourByThree.vh);
 });
