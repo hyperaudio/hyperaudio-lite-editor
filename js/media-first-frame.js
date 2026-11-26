@@ -1,7 +1,7 @@
 /**
  * media-first-frame.js
  * (C) The Hyperaudio Project
- * @version 1.3.45 — last changed in release 1.3.45
+ * @version 1.3.56 — last changed in release 1.3.56
  * @license AGPL-3.0-only
  *
  * First-frame display for video media (#556). A <video> shows its poster —
@@ -88,9 +88,18 @@
     // like and is what a frame arrives over. The poster attribute is never
     // removed to get there (#575: WebKit never leaves the display mode a
     // posterless element enters). The film glyph stays for Recents.
-    const BLACK_POSTER = 'data:image/svg+xml,' + encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">'
-      + '<rect width="640" height="360" fill="#000"/></svg>');
+    // Drawn at the medium's own size once that is known (#833): a fixed 16:9
+    // black sat letterboxed in a 4:3 box, lower than the picture and without
+    // the box's rounded corners. 16:9 only until the size is known.
+    const BLACK_PREFIX = 'data:image/svg+xml,' + encodeURIComponent('<svg data-black="1" ');
+    const blackPoster = () => {
+      const w = player.videoWidth > 0 ? player.videoWidth : 640;
+      const h = player.videoHeight > 0 ? player.videoHeight : 360;
+      return BLACK_PREFIX + encodeURIComponent(
+        `xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`
+        + `<rect width="${w}" height="${h}" fill="#000"/></svg>`);
+    };
+    const isBlack = (url) => typeof url === 'string' && url.startsWith(BLACK_PREFIX);
     // The library as last announced, for the one moment — loadstart — that
     // cannot wait for a read: whether the incoming project is audio or video
     // decides between the wave and black.
@@ -109,7 +118,7 @@
     const coverFor = (entry, id) => {
       const posters = window.MediaPosters;
       if (knownAudio(entry) && posters && typeof posters.glyphUrl === 'function') return posters.glyphUrl(entry || id);
-      return BLACK_POSTER;
+      return blackPoster();
     };
 
     let applied = { url: null, token: -1, own: false, project: null, provisional: true };
@@ -233,12 +242,18 @@
       // project's own capture arrived at the end. The medium's own first
       // frame is the honest picture. Drawn once a frame is decodable (the
       // loadeddata / canplay passes land here too), once per load, and with
-      // no seek (#575). A frame that cannot be drawn (cross-origin) leaves
-      // the stand-in alone, as loadstart does.
+      // no seek (#575). A frame that cannot be drawn (cross-origin) shows
+      // black at the medium's size: the stand-in from loadstart is the
+      // PREVIOUS medium's frozen frame, and leaving it up showed the last
+      // project's picture for the whole transcription (#833).
       if (loaderOwnsScreen()) {
         if (player.readyState >= 2 && ownFrameToken !== loadToken) {
           const own = freezeFrame();
-          if (own !== null) {
+          if (own === null) {
+            const showing = player.getAttribute('poster') || '';
+            const black = blackPoster();
+            if (showing !== black && (isForeign(showing) || isBlack(showing))) setPoster(black, true);
+          } else {
             setPoster(own, true);
             ownFrameToken = loadToken;
             // Frame 1 is the likeliest black frame in the clip (#582), so
@@ -267,6 +282,13 @@
       // showing right now belongs to the PREVIOUS project, so it is replaced
       // by this one's capture; failing that, the markup's poster is a better
       // answer than another project's picture.
+      // This project's black cover, put up at loadstart before the size was
+      // known, is redrawn at the medium's size at once (#833), not after the
+      // wait for a capture, which can take seconds or never come.
+      const showingNow = player.getAttribute('poster') || '';
+      if (isBlack(showingNow) && !isForeign(showingNow) && showingNow !== blackPoster()) {
+        setPoster(blackPoster(), true, applied.project, applied.provisional);
+      }
       const token = loadToken;
       applyStoredPoster(token, true).then(async (upgraded) => {
         if (upgraded || token !== loadToken) return;
@@ -278,8 +300,11 @@
         // slow load, and the logo is branding, not this project's picture
         // (#603).
         const showing = player.getAttribute('poster') || '';
-        if (!isForeign(showing)) return;
-        setPoster(BLACK_POSTER, true, currentProjectId());
+        const black = blackPoster();
+        // this project's black cover, put up before the size was known, is
+        // redrawn at the medium's size (#833)
+        if (!isForeign(showing) && !(isBlack(showing) && showing !== black)) return;
+        setPoster(black, true, currentProjectId());
       });
     }
     ['loadedmetadata', 'loadeddata', 'resize', 'canplay'].forEach((ev) => {
@@ -424,7 +449,7 @@
         if (!isForeign(showing) && applied.provisional === true && showing.startsWith('data:image/svg')) {
           const entry = await currentEntry(id);
           if (token !== loadToken) return;
-          const fresh = player.videoWidth > 0 ? BLACK_POSTER : coverFor(entry, id);
+          const fresh = player.videoWidth > 0 ? blackPoster() : coverFor(entry, id);
           if (fresh !== showing) setPoster(fresh, true, id);
           return;
         }
@@ -433,7 +458,7 @@
         if (!isForeign(showing)) return;
         const entry = await currentEntry(id);
         if (token !== loadToken) return;
-        setPoster(player.videoWidth > 0 ? BLACK_POSTER : coverFor(entry, id), true, id);
+        setPoster(player.videoWidth > 0 ? blackPoster() : coverFor(entry, id), true, id);
       });
     });
 
@@ -489,13 +514,13 @@
       const meta = document.querySelector('meta[name="version"]');
       const report = {
         version: meta !== null ? meta.content : null,
-        poster: showing === '' ? '(none)' : (showing === BLACK_POSTER ? '(black cover)' : showing.slice(0, 40)),
+        poster: showing === '' ? '(none)' : (isBlack(showing) ? '(black cover)' : showing.slice(0, 40)),
         applied: {
           url: applied.url === null ? null : applied.url.slice(0, 40),
           token: applied.token, own: applied.own, project: applied.project, provisional: applied.provisional,
         },
         loadToken,
-        blackCover: showing === BLACK_POSTER,
+        blackCover: isBlack(showing),
         loaderOwnsScreen: loaderOwnsScreen(),
         currentProjectId: currentProjectId(),
         player: { readyState: player.readyState, videoWidth: player.videoWidth, src: (player.currentSrc || player.src || '').slice(0, 80) },
