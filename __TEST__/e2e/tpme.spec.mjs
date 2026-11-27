@@ -333,8 +333,11 @@ test('with FADGI off, an exported .vtt is exactly what it was; with it on, every
   await setUpExport(page, 'interview', ['export-vtt', 'export-srt', 'export-retime', 'export-tpme']);
   const files = await runExport(page, 5);
   const vtt = files['interview.vtt'].toString('utf8');
-  const head = vtt.split('\n\n')[0].split('\n');
-  expect(head[0]).toBe('WEBVTT');
+  // version 2.0 (#854): a NOTE block after the WEBVTT line and a blank line
+  const [top, note] = vtt.split('\n\n');
+  expect(top).toBe('WEBVTT');
+  const head = note.split('\n');
+  expect(head[0]).toBe('NOTE');
   expect(head.slice(1)).toEqual([
     'Type: caption',
     'Language: eng',
@@ -344,8 +347,10 @@ test('with FADGI off, an exported .vtt is exactly what it was; with it on, every
     'Title: interview',
     expect.stringMatching(/^File Creator: Hyperaudio Lite Editor \d+\.\d+\.\d+$/),
     expect.stringMatching(/^File Creation Date: \d{4}-\d{2}-\d{2}$/),
-    'Origin History: Transcribed by transformers.js (onnx-community/whisper-small.en_timestamped); captions written by Hyperaudio Lite Editor.',
-    expect.stringMatching(/^Local Usage Element: \[tpme\] cpb-aacip-123-tpme-\d{8}-\d{6}\.json; \[human review\] machine-generated$/),
+    'Origin History: Transcribed by transformers.js (onnx-community/whisper-small.en_timestamped).',
+    'Origin History: Captions written by Hyperaudio Lite Editor.',
+    expect.stringMatching(/^_TPME Sidecar: cpb-aacip-123-tpme-\d{8}-\d{6}\.json$/),
+    '_Human Review Level: machine-generated',
   ]);
   // the cues follow, untouched
   expect(vtt).toContain('\n\n00:00:00.000 --> ');
@@ -355,7 +360,7 @@ test('with FADGI off, an exported .vtt is exactly what it was; with it on, every
   expect(await page.evaluate(() => window.HyperaudioSave.getCaptionsVtt())).not.toContain('Type: caption');
   // the TPME sidecar names the .vtt the block points back at, and its checksum is of the file WITH the block
   const tpmeName = Object.keys(files).find((n) => /-tpme-/.test(n));
-  expect(vtt).toContain(`[tpme] ${tpmeName}`);
+  expect(vtt).toContain(`_TPME Sidecar: ${tpmeName}`);
   const entries = JSON.parse(files[tpmeName].toString('utf8'));
   expect(entries.find((e) => e.transcript_id === 'interview.vtt').transcript_checksum).toBe(sha(files['interview.vtt']));
   // the interactive transcript links that same file
@@ -373,13 +378,13 @@ test('the File menu\'s WebVTT download carries the block, and the speaker colour
     return Buffer.concat(chunks).toString('utf8');
   };
   const plainWithBlock = await download();
-  expect(plainWithBlock.startsWith('WEBVTT\nType: caption\nLanguage: eng\nResponsible Party: GB, Example Archive\n')).toBe(true);
+  expect(plainWithBlock.startsWith('WEBVTT\n\nNOTE\nType: caption\nLanguage: eng\nResponsible Party: GB, Example Archive\n')).toBe(true);
   expect(plainWithBlock).not.toContain('STYLE');
   expect((plainWithBlock.match(/File Creator:/g) || []).length).toBe(1);   // one download, one block
 
   await page.evaluate(() => window.HyperaudioSettings.set('captionColourSpeakers', true));
   const coloured = await download();
-  expect(coloured.startsWith('WEBVTT\nType: caption\n')).toBe(true);
+  expect(coloured.startsWith('WEBVTT\n\nNOTE\nType: caption\n')).toBe(true);
   expect(coloured).toContain('STYLE');
   expect(coloured).toContain('<v Ann>');
   expect(coloured.indexOf('File Creator:')).toBeLessThan(coloured.indexOf('STYLE'));
@@ -398,9 +403,9 @@ test('a flattened .hyperaudio carries the block in its captions, and the editor 
   const JSZip = (await import('jszip')).default;
   const zip = await JSZip.loadAsync(files['flat.hyperaudio']);
   const inside = await zip.file('captions.vtt').async('string');
-  expect(inside.startsWith('WEBVTT\nType: caption\nLanguage: eng\nResponsible Party: US, Example Archive\n')).toBe(true);
+  expect(inside.startsWith('WEBVTT\n\nNOTE\nType: caption\nLanguage: eng\nResponsible Party: US, Example Archive\n')).toBe(true);
   expect(inside).toContain('File Creator: Hyperaudio Lite Editor');
-  expect(inside).not.toContain('[tpme]');            // the sidecar is not inside the container
+  expect(inside).not.toContain('_TPME Sidecar');            // the sidecar is not inside the container
   expect(inside).toContain(' --> ');
 
   // open it: the store is plain from the start, the cues are all there
@@ -451,6 +456,6 @@ test('FADGI is a switch of its own: on with TPME off, the block is written and n
   const files = await runExport(page, 2);
   expect(Object.keys(files).sort()).toEqual(['solo.vtt', 'solo.wav']);
   const vtt = files['solo.vtt'].toString('utf8');
-  expect(vtt.startsWith('WEBVTT\nType: caption\nLanguage: eng\nResponsible Party: US, Example Archive\nMedia Identifier: cpb-aacip-123\n')).toBe(true);
-  expect(vtt).not.toContain('[tpme]');        // no sidecar to point at
+  expect(vtt.startsWith('WEBVTT\n\nNOTE\nType: caption\nLanguage: eng\nResponsible Party: US, Example Archive\nMedia Identifier: cpb-aacip-123\n')).toBe(true);
+  expect(vtt).not.toContain('_TPME Sidecar');        // no sidecar to point at
 });
