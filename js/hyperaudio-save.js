@@ -3,7 +3,7 @@
  * .hyperaudio PROJECT SAVE — format, container, OPFS working copy, UI
  * ============================================================================
  *
- * @version 1.3.52 — last changed in release 1.3.52
+ * @version 1.3.56 — last changed in release 1.3.56
  *
  * Implements the .hyperaudio format v1.2 (normative spec:
  * docs/hyperaudio-format.md — originated in issue #403). 1.1 added media.kind
@@ -579,10 +579,12 @@
     return named !== undefined ? named[1] : '';
   }
 
-  // The WebVTT header block — every line between the WEBVTT line and the
-  // first blank line — removed. That is where FADGI puts its metadata (#673);
-  // the WEBVTT line itself, and everything from the first blank line on, is
-  // kept exactly. null stays null.
+  // FADGI's metadata (#673) removed. Version 1.0 put it in the WebVTT header
+  // block, every line between the WEBVTT line and the first blank line, and
+  // the whole header block goes. Version 2.0 (#854) puts it in a NOTE block
+  // before the first cue, and that block goes too, known by its File Creator
+  // line, so anyone's own NOTE blocks stay. Everything else is kept exactly.
+  // null stays null.
   function plainCaptionsVtt(vtt) {
     if (typeof vtt !== 'string') return vtt;
     const m = /^(\uFEFF?WEBVTT[^\r\n]*)(\r?\n)/.exec(vtt);
@@ -591,7 +593,26 @@
     const blank = rest.search(/\r?\n\r?\n|^\r?\n/);
     if (blank === -1) return vtt;                       // header lines and nothing else: leave it
     const headerEnd = rest.startsWith(m[2]) ? 0 : rest.indexOf(m[2] + m[2]) + m[2].length;
-    return m[1] + m[2] + rest.slice(headerEnd);
+    return withoutFadgiNote(m[1] + m[2] + rest.slice(headerEnd));
+  }
+
+  // The first NOTE block before the first cue that carries a File Creator
+  // line, removed with the blank line after it.
+  function withoutFadgiNote(vtt) {
+    const note = /\r?\n\r?\nNOTE(?=\r?\n)/g;    // a blank line, then NOTE on its own
+    let found;
+    while ((found = note.exec(vtt)) !== null) {
+      const start = found.index + found[0].length - 'NOTE'.length;
+      const before = vtt.slice(0, start);
+      if (before.includes('-->')) return vtt;           // past the first cue
+      const end = /\r?\n\r?\n/g;
+      end.lastIndex = start;
+      const close = end.exec(vtt);
+      const block = vtt.slice(start, close === null ? vtt.length : close.index);
+      if (!/^File Creator: /m.test(block)) continue;
+      return before + (close === null ? '' : vtt.slice(close.index + close[0].length));
+    }
+    return vtt;
   }
 
   /* ==========================================================================
