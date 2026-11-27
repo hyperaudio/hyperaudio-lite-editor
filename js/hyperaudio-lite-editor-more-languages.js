@@ -1,7 +1,7 @@
 /**
  * hyperaudio-lite-editor-more-languages.js
  * (C) The Hyperaudio Project
- * @version 1.3.53 — last changed in release 1.3.53
+ * @version 1.3.56 — last changed in release 1.3.56
  * @license AGPL-3.0-only
  *
  * The More languages tab (#815): speech-to-text models made for one language
@@ -112,7 +112,16 @@ function loadMoreLanguagesClient(modal, workerBaseUrl) {
     const el = document.querySelector("#hypertranscript .transcribing-msg");
     if (el !== null) el.innerHTML = `${message} <span style="font-size:80%; opacity:0.55">(${elapsed(Date.now() - clockStart)})</span>`;
   }
-  function say(text) { message = text; paint(); }
+  // each step has its own clock (#838): the time shown while transcribing
+  // used to include the model download, which on a first run can take
+  // minutes. A step is the message up to its "…", so a percentage that moves
+  // keeps the clock running.
+  const stepOf = (text) => String(text).split("…")[0];
+  function say(text) {
+    if (stepOf(text) !== stepOf(message)) clockStart = Date.now();
+    message = text;
+    paint();
+  }
   function stopClock() { clearInterval(clock); clock = null; }
 
   // A percentage that moves within each window (#676): the shared tracker
@@ -150,6 +159,12 @@ function loadMoreLanguagesClient(modal, workerBaseUrl) {
           : data.phase === "prepare" ? "Preparing model…"
             : null);
         if (data.phase === "transcribe") {
+          // the time saved with the transcription counts from here, not from
+          // pressing Transcribe, as the Whisper and Parakeet workers count it
+          if (pending !== null && pending.transcribing !== true) {
+            pending.transcribing = true;
+            pending.startedAt = Date.now();
+          }
           if (tracker === null && typeof window.createTranscriptionProgressTracker === "function") {
             tracker = window.createTranscriptionProgressTracker({ device });
           }

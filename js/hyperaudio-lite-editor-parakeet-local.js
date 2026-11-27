@@ -1,7 +1,7 @@
 /**
  * hyperaudio-lite-editor-parakeet-local.js
  * (C) The Hyperaudio Project
- * @version 1.3.53 — last changed in release 1.3.53
+ * @version 1.3.56 — last changed in release 1.3.56
  * @license AGPL-3.0-only
  */
 
@@ -377,7 +377,13 @@ function loadParakeetClient(modal, workerBaseUrl) {
     }
   }
 
+  // each step has its own clock (#838): the time shown while transcribing
+  // used to include the model download, which on a first run can take
+  // minutes. A step is the message up to its "…", so a percentage that moves
+  // keeps the clock running.
+  const stepOf = (message) => String(message).split("…")[0];
   function updateLoadingMessage(message) {
+    if (stepOf(message) !== stepOf(progressMessage)) progressStart = Date.now();
     progressMessage = message;
     renderLoadingMessage();
   }
