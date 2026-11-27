@@ -514,16 +514,22 @@
       // Playback rate (discrete steps; 1× default). The old side-panel #pbr
       // control is gone, so this select is the sole controller.
       if (rate !== null) {
-        video.playbackRate = parseFloat(rate.value);
-        rate.addEventListener('change', () => {
-          video.playbackRate = parseFloat(rate.value);
-        });
-        video.addEventListener('ratechange', () => {
-          const v = String(video.playbackRate);
-          if (Array.from(rate.options).some((o) => o.value === v)) {
-            rate.value = v;
-          }
-        });
+        // The menu is the one place the rate is chosen, and the player is
+        // only ever told it, never read back. The menu used to copy the
+        // player's rate, and Safari reads 0.4 back as 0.4000000059604645, so
+        // the menu stayed at 1× while Safari played at 0.4×. The chosen rate
+        // holds for every project and new file: a load resets the player to
+        // its default rate, so the default is set too and the rate is put
+        // back once the new media is ready.
+        const applyRate = () => {
+          const want = parseFloat(rate.value);
+          if (!(want > 0)) return;
+          video.defaultPlaybackRate = want;
+          video.playbackRate = want;
+        };
+        applyRate();
+        rate.addEventListener('change', applyRate);
+        video.addEventListener('loadedmetadata', applyRate);
       }
       const SEEK_MAX = 1000;
       let seeking = false;
