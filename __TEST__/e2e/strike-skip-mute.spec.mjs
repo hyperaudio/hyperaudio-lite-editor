@@ -189,6 +189,25 @@ test('a host sets its own lead on window.hyperaudioSkipLead (#800)', async ({ pa
   expect(again.skips[0].from).toBeGreaterThanOrEqual(3.99);
 });
 
+// The lead is real time, so the playhead covers less of the recording in it
+// at a slow rate and more at a fast one: at 0.5× a 0.5 s lead is 0.25 s of
+// recording. A fixed lead seeked from 3.5 at 0.5× and clipped the word.
+for (const [rate, from] of [[0.5, 3.75], [2, 3]]) {
+  test(`at ${rate}× the lead is scaled by the rate`, async ({ page }) => {
+    await load(page);
+    await page.evaluate((r) => {
+      window.hyperaudioSkipLead = 0.5;
+      document.getElementById('hyperplayer').playbackRate = r;
+    }, rate);
+    const log = await playFrom(page, from - 0.4, 900 / rate);
+    const skip = log.skips.find((k) => k.to > 4.9);
+    expect(skip, JSON.stringify(log.skips)).toBeTruthy();
+    expect(skip.from).toBeGreaterThanOrEqual(from - 0.01);
+    expect(skip.from).toBeLessThan(from + 0.1 * rate);
+    expect(skip.flag).toBeNull();
+  });
+}
+
 // pause, click the last word before a cut (#797), press play: the playhead
 // sits inside the lead band when play begins, and an early seek would lose
 // the rest of that word and jump. It waits for the cut and mutes instead.
