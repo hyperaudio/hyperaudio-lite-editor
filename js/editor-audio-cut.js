@@ -733,7 +733,8 @@
   // and the unmute on seeked clipped the next word. Chromium needs no lead
   // and gets none. Both figures change with the host (how far currentTime
   // trails, how long a seek takes), so a host sets its own in seconds on
-  // window.hyperaudioSkipLead, beside hyperaudioLinkSchemes. The lead is for
+  // window.hyperaudioSkipLead, beside hyperaudioLinkSchemes. Seconds of real
+  // time, at 1×: the skip scales it by the playback rate. The lead is for
   // playback only: a seek by the user while paused never jumps a word.
   // Already INSIDE a cut (a click or drag into it, or no lead) the skip mutes
   // the player for the seek and gives the user's own mute state back on
@@ -811,7 +812,12 @@
     const t = myPlayer.currentTime;
     const first = audioDataArray[0];
     const last = audioDataArray[audioDataArray.length - 1];
-    const lead = skipLead();
+    // The lead is real time (the player's lag and its seek), and the
+    // playhead moves through the recording at the playback rate, so at 0.4×
+    // a fixed lead started the seek far too early and clipped the word
+    // before the cut, and at 2× too late.
+    const rate = myPlayer.playbackRate > 0 ? myPlayer.playbackRate : 1;
+    const lead = skipLead() * rate;
     // the early seek: while playing, from a section the playhead played
     // into the band of, and not from a kept section shorter than two leads,
     // which would lose its words to it. Anything else waits for the cut.
