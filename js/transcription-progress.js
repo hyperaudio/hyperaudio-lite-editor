@@ -1,7 +1,7 @@
 /**
  * transcription-progress.js
  * (C) The Hyperaudio Project
- * @version 1.3.44 — last changed in release 1.3.44
+ * @version 1.3.56 — last changed in release 1.3.56
  * @license AGPL-3.0-only
  *
  * A percentage for a local transcription that moves within each window
@@ -21,9 +21,11 @@
  * The encoder is one opaque call, so it is counted up by elapsed time: towards
  * the stage's end over the time the previous window's encoder took per second
  * of audio, or, before one has finished, over a deliberately slow guess for
- * the device. Reaching the end early and holding there is fine, and so is
- * jumping to it when the window finishes sooner — what is not fine is running
- * past it. How the two stages divide a window is learned from the first window
+ * the device. The count must never run past the stage's end, and may jump
+ * to it when the window finishes sooner. It used to hold at the end when the
+ * window took longer than expected, which on a two-window file looked like
+ * Whisper stopping at 50% (#837). From 80% of the expected time it now slows
+ * down instead, getting ever closer to the end without reaching it. How the two stages divide a window is learned from the first window
  * rather than assumed, which is what makes the CPU path, where the encoder is
  * the bulk, come out right. The percentage never falls.
  *
@@ -59,9 +61,18 @@
   const MARGIN = 1.2;
   const CATCH_UP_MS = 100;        // one point per this, when the shown value is behind the target
 
-  // 0..1 for elapsed against expected: a straight count that holds at the end
+  // 0..1 for elapsed against expected: a straight count to KNEE, then ever
+  // slower towards CEILING, which it never reaches (#837). Past the knee it
+  // covers about two thirds of the rest in each further expected time, so a
+  // guess five times too fast still moves. CEILING stays below 1 so the
+  // count cannot round up to the stage's end.
+  const KNEE = 0.8;
+  const CEILING = 0.99;
   function countUp(elapsedMs, expectedMs) {
-    return expectedMs > 0 ? Math.min(1, elapsedMs / expectedMs) : 0;
+    if (!(expectedMs > 0)) return 0;
+    const x = Math.max(0, elapsedMs) / expectedMs;
+    if (x <= KNEE) return x;
+    return KNEE + (CEILING - KNEE) * (1 - Math.exp(-(x - KNEE)));
   }
 
   function createProgressTracker(options) {
