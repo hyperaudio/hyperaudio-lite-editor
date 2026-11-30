@@ -1,15 +1,17 @@
 /**
  * media-export.js
  * (C) The Hyperaudio Project
- * @version 1.3.45 — last changed in release 1.3.45
+ * @version 1.3.56 — last changed in release 1.3.56
  * @license AGPL-3.0-only
  *
  * Media export via mediabunny (#289, #291, #292): export the loaded media as
  * WAV / M4A (AAC) / Ogg (Opus) / MP3, or — when the source has video — MP4 /
  * WebM, either:
  *
- *  - "Entire media": a straight conversion of the whole file (mediabunny's
- *    Conversion API — transmuxes when possible, transcodes when needed), or
+ *  - "Entire media": a straight copy of the whole file into the new container
+ *    (mediabunny's Conversion API) when the source's codecs are the ones the
+ *    format promises, and otherwise the edited pipeline below with the whole
+ *    file as its one section (#866), or
  *  - "Edited media": with strikeouts and skipped silences removed. The kept
  *    sections come from the same computePlayableSections model that playback
  *    skipping uses (exposed as window.getPlayableSections). Audio is decoded
@@ -122,7 +124,14 @@
   // the player had then (URL-mode media, or no project at all). Nothing here
   // reads the live page: a project opened during the run cannot lend its
   // media. Both failing is a real error, reported for what it is.
-  const readMediaBlob = async (ctx) => {
+  // One read per run: the codec check before an entire export (#866) and the
+  // export itself share it, so media from a URL is not fetched twice.
+  const blobsRead = new WeakMap();
+  const readMediaBlob = (ctx) => {
+    if (!blobsRead.has(ctx)) blobsRead.set(ctx, readMediaBlobOnce(ctx));
+    return blobsRead.get(ctx);
+  };
+  const readMediaBlobOnce = async (ctx) => {
     const save = window.HyperaudioSave;
     if (ctx.projectId !== null && save && typeof save.mediaFileFor === 'function') {
       try {
@@ -781,6 +790,37 @@
     return options;
   };
 
+  // Whether an entire export has to go through the edited pipeline (#866).
+  // A straight copy keeps any codec the container can hold, and MP4 and M4A
+  // hold VP9, Vorbis, Opus and MP3, which macOS cannot play from them. So MP4
+  // copies only H.264 video with AAC audio, and M4A only AAC. Anything else is
+  // re-encoded, as an edited export is, with the lift for low-rate mono audio
+  // (#579) and the AAC priming (#722). WAV always decodes every sample, and
+  // the straight copy failed on some WebM files where the edited pipeline
+  // works, so it always goes that way too. A track the browser cannot decode
+  // keeps the straight copy, which is what an export did before.
+  const PROMISED_CODECS = { mp4: { video: ['avc'], audio: ['aac'] }, m4a: { audio: ['aac'] } };
+  const entireNeedsConversion = async (mb, fmt, ctx) => {
+    if (fmt.id === 'wav') return true;
+    const promised = PROMISED_CODECS[fmt.id];
+    if (promised === undefined) return false;
+    const input = await makeInput(mb, ctx);
+    const tracks = [];
+    if (fmt.kind === 'video') tracks.push([await input.getPrimaryVideoTrack(), promised.video]);
+    tracks.push([await input.getPrimaryAudioTrack(), promised.audio]);
+    let convert = false;
+    for (const [track, codecs] of tracks) {
+      if (!track) continue;
+      let codec = null;
+      try { codec = await track.getCodec(); } catch (_) { /* unknown: not a match */ }
+      if (codecs.includes(codec)) continue;
+      if (!(await track.canDecode())) return false;
+      convert = true;
+    }
+    return convert;
+  };
+  const CONVERTING_TO = { mp4: ' (converting to H.264 and AAC)', m4a: ' (converting to AAC)' };
+
   // Entire media: one straight conversion.
   const exportEntire = async (mb, fmt, ctx, onProgress) => {
     const input = await makeInput(mb, ctx);
@@ -1086,7 +1126,11 @@
       // the stretcher's emit — so the lift (#579) cannot be missed by a call
       // site. Deliberately AFTER the stretcher: SoundTouch keeps working on
       // the smaller source-rate buffers rather than three times the samples.
-      const addAudio = async (b) => { await source.add(await liftForEncoder(b)); };
+      // WAV has no encoder to lift for, so it keeps the source's rate, and
+      // a whole-file WAV export, which comes this way too (#866), is the
+      // source's audio unchanged.
+      const lift = fmt.codec === 'pcm-s16' ? async (x) => x : liftForEncoder;
+      const addAudio = async (b) => { await source.add(await lift(b)); };
       const stretcher = rate !== 1 ? await startStreamStretcher(rate, addAudio) : null;
       for (const sec of sections) {
         for await (const wrapped of sink.buffers(sec.start, sec.end)) {
@@ -1196,7 +1240,10 @@
     // sources make VP9 profile-0 encoding fail) and gives explicit control of
     // the output timestamps for the edited timeline.
     const vSink = new mb.VideoSampleSink(vTrack);
-    const probe = await vSink.getSample(sections[0].start);
+    let probe = await vSink.getSample(sections[0].start);
+    // a source whose first frame starts just after 0, as a WebM's often does,
+    // has no frame at 0, and the size fell back to 640×360 (#866)
+    if (probe === null) probe = await vSink.getSample(await vTrack.getFirstTimestamp());
     const srcW = (probe && (probe.displayWidth || probe.codedWidth)) || 640;
     const srcH = (probe && (probe.displayHeight || probe.codedHeight)) || 360;
     if (probe) probe.close();
@@ -2171,7 +2218,8 @@
       let blob;
       // a new aspect ratio redraws every frame, as burning captions does
       const straightCopy = !edited && clip === null && rate === 1 && !burn && frame === null;
-      if (straightCopy) {
+      const convert = straightCopy && (await entireNeedsConversion(mb, fmt, ctx));
+      if (straightCopy && !convert) {
         setStatus('Exporting entire media…');
         blob = await exportEntire(mb, fmt, ctx, setProgress);
       } else {
@@ -2179,7 +2227,7 @@
         // the status says when the compatible encoder is in use (#721)
         const compat = fmt.kind === 'video' && fmt.vcodec === 'avc' && (await h264Check()) === 'stalled'
           ? ' (compatible video encoder)' : '';
-        setStatus((burn ? 'Exporting with captions'
+        setStatus((convert ? `Exporting entire media${CONVERTING_TO[fmt.id] || ''}` : burn ? 'Exporting with captions'
           : (rate !== 1 ? `Exporting at ${rateLabel}× — pitch preserved`
             : (clip !== null ? 'Exporting clip' : 'Exporting edited media'))) + compat + '…');
         blob = fmt.kind === 'video'
