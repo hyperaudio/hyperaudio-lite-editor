@@ -2051,8 +2051,8 @@ html.ha-transcribing #upload-transcribe-btn {
 .url-source { margin-top: 4px; }
 
 /* Popout poster thumbnail (#523 phase A): first-frame capture for video,
-   tinted wave glyph for audio. Fixed 16:9 box so the card doesn't reflow
-   when the async poster lands. */
+   tinted wave glyph for audio. A 16:9 box until the poster loads, then the
+   poster's own proportions (#834). */
 #recents-popout .recents-popout-thumb {
   width: 100%;
   aspect-ratio: 16 / 9;

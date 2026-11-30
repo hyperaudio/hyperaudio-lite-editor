@@ -451,3 +451,16 @@ test('a header block after WEBVTT is stripped on the way in; everything else is 
   assert.equal(save.plainCaptionsVtt(null), null);
   assert.equal(save.plainCaptionsVtt('not a vtt'), 'not a vtt');
 });
+
+// ---- #854: version 2.0 puts the block in a NOTE before the first cue ---------
+test('a FADGI NOTE block before the first cue is stripped on the way in; other NOTEs are kept', () => {
+  const cues = '00:00:01.000 --> 00:00:02.000\nhi\n\nNOTE keep me\n\n00:00:03.000 --> 00:00:04.000\nthere\n';
+  const block = 'NOTE\nType: caption\nLanguage: eng\nFile Creator: Hyperaudio Lite Editor 1.3.56\n_Human Review Level: machine-generated\n\n';
+  assert.equal(save.plainCaptionsVtt('WEBVTT\n\n' + block + cues), 'WEBVTT\n\n' + cues);
+  assert.equal(save.plainCaptionsVtt('WEBVTT\n\nNOTE\nmine\n\n' + block + cues), 'WEBVTT\n\nNOTE\nmine\n\n' + cues);
+  assert.equal(save.plainCaptionsVtt('WEBVTT\n\n' + block + 'STYLE\n::cue {}\n\n' + cues), 'WEBVTT\n\nSTYLE\n::cue {}\n\n' + cues);
+  // after the first cue it is a comment, and stays
+  const late = 'WEBVTT\n\n' + cues + '\nNOTE\nFile Creator: someone\n';
+  assert.equal(save.plainCaptionsVtt(late), late);
+  assert.equal(save.plainCaptionsVtt('WEBVTT\r\n\r\nNOTE\r\nFile Creator: x\r\n\r\nhi\r\n'), 'WEBVTT\r\n\r\nhi\r\n');
+});

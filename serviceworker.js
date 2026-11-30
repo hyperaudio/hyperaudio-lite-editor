@@ -20,7 +20,7 @@
  */
 'use strict';
 
-const VERSION = '1.3.55';
+const VERSION = '1.3.56';
 const PREFIX = 'hyperaudio-editor-';
 const CACHE = PREFIX + VERSION;
 // the old worker's cache. Finding it means this visitor was pinned.
@@ -40,7 +40,7 @@ const PRECACHE = [
   'js/caption-speaker-colours.js', 'js/caption.js', 'js/editor-audio-cut.js',
   'js/editor-core.js', 'js/editor-file-menu.js', 'js/editor-main.js',
   'js/editor-service-worker.js', 'js/editor-svg.js', 'js/experimental-features.js', 'js/find-replace.js', 'js/hls-source.js',
-  'js/html-json-converter.js', 'js/hyperaudio-library.js', 'js/transcribe-from-project.js', 'js/corrected-text.js',
+  'js/html-json-converter.js', 'js/hyperaudio-library.js', 'js/transcribe-from-project.js', 'js/transcribe-sources.js', 'js/corrected-text.js',
   'js/converters/transcript-words.js', 'js/converters/deepgram.js',
   'js/converters/assemblyai.js', 'js/converters/parakeet.js', 'js/converters/whisper.js',
   'js/converters/whisper-json.js', 'js/converters/captions.js', 'js/converters/wav2vec2.js',
@@ -59,7 +59,7 @@ const PRECACHE = [
   'js/whisper.worker.js', 'js/word-alignment.js', 'js/word-vtt.js',
   // vendored libraries: export, project zip, HLS — what offline export and saving need
   'js/vendor/hls-1.6.16.js', 'js/vendor/jszip-3.10.1.min.js',
-  'js/vendor/mediabunny-1.61.3.min.js', 'js/vendor/mediabunny-mp3-encoder-1.61.3.min.js',
+  'js/vendor/mediabunny-1.66.5.min.js', 'js/vendor/mediabunny-mp3-encoder-1.66.5.min.js',
   'js/vendor/mp4box-0.5.2.all.min.js', 'js/vendor/soundtouchjs-0.3.0.js',
   'js/vendor/driver-1.9.0.js', 'js/vendor/driver-1.9.0.css',
   // icons the manifest and the page name

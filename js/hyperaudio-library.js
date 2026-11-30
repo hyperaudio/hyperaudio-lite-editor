@@ -3,7 +3,7 @@
  * PROJECT LIBRARY PANEL (#456) — the side panel over the OPFS library
  * ============================================================================
  *
- * @version 1.3.55 — last changed in release 1.3.55
+ * @version 1.3.56 — last changed in release 1.3.56
  *
  * The management UX of the former Recents (#434/#435/#440), resurrected from
  * its pre-#451 history and rewired: rows list the library index that
@@ -169,13 +169,14 @@
           img.addEventListener('load', () => {
             if (popoutEl !== owner) return;
             thumb.replaceChildren(img);
-            // a portrait or square picture keeps its own proportions (#690)
-            // rather than being cropped to a band of the 16:9 box, which
-            // stays for landscape so the card does not reflow there
-            if (img.naturalWidth > 0 && img.naturalHeight > img.naturalWidth * 0.8) {
-              thumb.classList.add('is-tall');
+            // every picture keeps its own proportions rather than being
+            // cropped to the 16:9 placeholder: a 4:3 call recording lost the
+            // tops of people's heads (#834). A portrait or square one is also
+            // capped in height (#690).
+            if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+              if (img.naturalHeight > img.naturalWidth * 0.8) thumb.classList.add('is-tall');
               thumb.style.aspectRatio = img.naturalWidth + ' / ' + img.naturalHeight;
-              placePopout(rowEl);   // now taller: keep it on screen
+              placePopout(rowEl);   // the height may have changed: keep it on screen
             }
           });
         }).catch(() => {});

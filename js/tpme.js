@@ -1,7 +1,7 @@
 /**
  * tpme.js
  * (C) The Hyperaudio Project
- * @version 1.3.45 — last changed in release 1.3.45
+ * @version 1.3.56 — last changed in release 1.3.56
  * @license AGPL-3.0-only
  *
  * Transcript provenance sidecars (#668): how a transcript came to be — which
@@ -256,12 +256,18 @@
   const mediaIds = (entries) => [...new Set((entries || []).map((e) => e.media_id).filter((id) => typeof id === 'string' && id !== ''))];
 
   /* ---- FADGI: the same facts, embedded in the .vtt itself (#673) ----------
-   * FADGI's Guidelines for Embedding Metadata in WebVTT Files (v1.0, June
-   * 2024, CC0) put a block of "Element: value" lines straight after the
-   * WEBVTT line, before the first cue, where every WebVTT parser reads them
-   * as header text and ignores them. A sidecar can be separated from its
-   * file; this travels inside it. TPME v1.0 maps its elements onto these and
-   * treats the two as companions.
+   * FADGI's Guidelines for Embedding Metadata in WebVTT Files (version 2.0,
+   * September 2026, CC0) put "Element: value" lines in a WebVTT comment
+   * block before the first cue: a blank line, NOTE on a line of its own, one
+   * element per line. Every WebVTT parser skips a comment block. A sidecar
+   * can be separated from its file; this travels inside it. TPME v1.0 maps
+   * its elements onto these and treats the two as companions.
+   *
+   * Version 2.0 is not compatible with 1.0, which FADGI has withdrawn (#854).
+   * 1.0 put the lines straight after the WEBVTT line as header text, joined
+   * Origin History's steps on one line, and had a Local Usage Element where
+   * 2.0 has elements whose names start with an underscore. A file carrying
+   * either form is not given a second block.
    */
 
   // ISO 639-1 -> ISO 639-3, for the languages the engines offer. FADGI asks
@@ -282,11 +288,16 @@
     return primary.length === 3 ? primary : (ISO_639_3[primary] || primary);
   }
 
-  // one line per element, in FADGI's Appendix A order; a value is one line
-  const oneLine = (value) => String(value === undefined || value === null ? '' : value).replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  // A value is one line, as a blank line would end the comment block. It
+  // must not hold "-->", which WebVTT forbids in a comment, and its spaces
+  // are ordinary ones, as an element's name ends at the first colon and
+  // ordinary space.
+  const oneLine = (value) => String(value === undefined || value === null ? '' : value)
+    .replace(/\s*[\r\n]+\s*/g, ' ').replace(/\u00A0/g, ' ').replace(/--+>/g, '->').trim();
 
   /**
-   * The FADGI data block for an exported .vtt, as lines (no WEBVTT line).
+   * The FADGI elements for an exported .vtt, as lines, in the order of
+   * FADGI's example (no NOTE line). A repeated element is a line of its own.
    * state: the TPME capture plus { country, exportedAt, sidecarName, reviewLevelUsed }
    */
   function fadgiLines(state) {
@@ -295,14 +306,11 @@
     const history = [];
     if (p.engine || p.modelId || p.model) {
       const by = p.runtime || p.engine || '';
-      history.push(`Transcribed by ${oneLine(by)}${p.modelId || p.model ? ` (${oneLine(p.modelId || p.model)})` : ''}`);
+      history.push(`Transcribed by ${oneLine(by)}${p.modelId || p.model ? ` (${oneLine(p.modelId || p.model)})` : ''}.`);
     }
-    if (Array.isArray(state.imported) && state.imported.length > 0) history.push(`${state.imported.length} earlier processing entries imported with the transcript`);
-    if (state.edited === true) history.push(`corrected in ${EDITOR_NAME}`);
-    else if (history.length > 0) history.push(`captions written by ${EDITOR_NAME}`);
-    const local = [];
-    if (state.sidecarName) local.push(`[tpme] ${oneLine(state.sidecarName)}`);
-    if (state.reviewLevelUsed) local.push(`[human review] ${oneLine(state.reviewLevelUsed)}`);
+    if (Array.isArray(state.imported) && state.imported.length > 0) history.push(`${state.imported.length} earlier processing entries imported with the transcript.`);
+    if (state.edited === true) history.push(`Corrected in ${EDITOR_NAME}.`);
+    else if (history.length > 0) history.push(`Captions written by ${EDITOR_NAME}.`);
     const lines = [
       ['Type', 'caption'],
       ['Language', iso639_3(state.language)],
@@ -310,29 +318,57 @@
       ['Media Identifier', oneLine(state.mediaId)],
       ['Originating File', oneLine(p.mediaFile || state.mediaFilename)],
       ['Title', oneLine(state.title)],
-      ['File Creator', `${EDITOR_NAME}${state.generatorVersion ? ' ' + state.generatorVersion : ''}`],
+      ['File Creator', oneLine(`${EDITOR_NAME}${state.generatorVersion ? ' ' + state.generatorVersion : ''}`)],
       ['File Creation Date', String(state.exportedAt || '').slice(0, 10)],
-      ['Origin History', history.length > 0 ? history.join('; ') + '.' : ''],
-      ['Local Usage Element', local.join('; ')],
+      ...history.map((step) => ['Origin History', step]),
+      // local elements, which FADGI marks with a leading underscore
+      ['_TPME Sidecar', oneLine(state.sidecarName)],
+      ['_Human Review Level', oneLine(state.reviewLevelUsed)],
     ];
     return lines.filter(([, value]) => value !== '').map(([name, value]) => `${name}: ${value}`);
   }
 
-  // The block into a WebVTT document: after the WEBVTT line (and anything
-  // already on it), before the blank line that ends the header block. A
-  // document that already carries a FADGI block is not given a second.
-  function embedFadgi(vtt, state) {
-    const text = String(vtt || '');
-    const m = /^(\uFEFF?WEBVTT[^\r\n]*)(\r?\n)/.exec(text);
-    if (m === null) return text;
-    const lines = fadgiLines(state);
-    if (lines.length === 0) return text;
-    const afterHeader = text.slice(m[0].length);
-    if (/^(?:[^\r\n]+\r?\n)*?File Creator: /m.test(afterHeader.split(/\r?\n\r?\n/)[0])) return text;
-    return m[1] + m[2] + lines.join(m[2]) + m[2] + afterHeader;
+  // Whether a WebVTT document already carries a FADGI block before its first
+  // cue: version 2.0's NOTE block, or 1.0's header lines after WEBVTT. Both
+  // are known by their File Creator line, which the editor always writes.
+  function hasFadgiBlock(vtt) {
+    const lines = String(vtt || '').split(/\r?\n/);
+    let block = [];
+    for (let i = 0; i <= lines.length; i++) {
+      const line = i < lines.length ? lines[i] : '';
+      if (line !== '') { block.push(line); continue; }
+      if (block.some((l) => l.includes('-->'))) return false;           // the first cue: nothing before it
+      const creator = block.some((l) => l.startsWith('File Creator: '));
+      if (creator && (/^\uFEFF?WEBVTT/.test(block[0] || '') || block[0] === 'NOTE')) return true;
+      block = [];
+    }
+    return false;
   }
 
-  const pure = { REVIEW_LEVELS, CHECKSUM_LIMIT_BYTES, ISO_639_3, stamp, fileName, wasEdited, reviewLevel, checksumOf, asrEntry, buildEntries, mergeEntries, parseFile, mediaIds, iso639_3, fadgiLines, embedFadgi };
+  // The block into a WebVTT document, as a NOTE block straight after the
+  // header (the WEBVTT line and any lines that follow it before a blank
+  // line), so before any STYLE block and the first cue. The document's own
+  // line endings are kept. A document that already carries a FADGI block is
+  // not given a second.
+  function embedFadgi(vtt, state) {
+    const text = String(vtt || '');
+    const m = /^(\uFEFF?WEBVTT[^\r\n]*)(\r?\n|$)/.exec(text);
+    if (m === null) return text;
+    const lines = fadgiLines(state);
+    if (lines.length === 0 || hasFadgiBlock(text)) return text;
+    const nl = m[2] || '\n';
+    // the header ends at the first blank line: straight away, after header
+    // lines, or not at all in a file with nothing after its header
+    const rest = text.slice(m[0].length);
+    let split = 0;
+    if (!/^\r?\n/.test(rest)) {
+      const blank = /(\r?\n)\r?\n/.exec(rest);
+      split = blank === null ? rest.length : blank.index + blank[1].length;
+    }
+    return m[1] + nl + rest.slice(0, split) + nl + 'NOTE' + nl + lines.join(nl) + nl + rest.slice(split);
+  }
+
+  const pure = { REVIEW_LEVELS, CHECKSUM_LIMIT_BYTES, ISO_639_3, stamp, fileName, wasEdited, reviewLevel, checksumOf, asrEntry, buildEntries, mergeEntries, parseFile, mediaIds, iso639_3, fadgiLines, hasFadgiBlock, embedFadgi };
   if (typeof module !== 'undefined' && module.exports) module.exports = pure;
   if (typeof document === 'undefined') return;
 
@@ -390,7 +426,7 @@
     };
   }
   // The sidecar's name is settled at the click, so a .vtt can point at it
-  // (FADGI's Local Usage Element) before the sidecar itself is written.
+  // (the block's _TPME Sidecar line) before the sidecar itself is written.
   const sidecarNameFor = (snapshot) => (snapshot && snapshot.wanted === true ? fileName(snapshot.mediaId, snapshot.exportedAt) : '');
 
   // What a .vtt leaving the editor carries (#673): the FADGI block, when
@@ -517,7 +553,7 @@
         <label class="settings-row settings-row-toggle" for="setting-fadgi-enabled">
           <span class="settings-text">
             Embed FADGI metadata in exported WebVTT
-            <span class="settings-hint">A block of header lines inside every .vtt the editor exports — type, language, responsible party, media identifier, originating file, creator, date — following FADGI's guidelines for WebVTT files. Players ignore it. The captions kept in the editor stay plain.</span>
+            <span class="settings-hint">A comment block inside every .vtt the editor exports – type, language, responsible party, media identifier, originating file, creator, date – following version 2.0 of FADGI's guidelines for WebVTT files. Players ignore it. The captions kept in the editor stay plain.</span>
           </span>
           <input type="checkbox" id="setting-fadgi-enabled" class="toggle toggle-primary" />
         </label>

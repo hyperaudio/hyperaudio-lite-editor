@@ -1,7 +1,7 @@
 /**
  * transcribe-from-project.js
  * (C) The Hyperaudio Project
- * @version 1.3.52 — last changed in release 1.3.52
+ * @version 1.3.56 — last changed in release 1.3.56
  * @license AGPL-3.0-only
  *
  * Retranscribe, from a Recents row (#677): opens the project, then the
@@ -21,7 +21,7 @@
  * link (`kind: link`). The change event on a file input is what the rest of
  * the editor listens for: the project library learns the media file from it
  * (hyperaudio-save.js, wireCapture), the engines enable their submit button
- * and the cloud engines clear their URL field. The input and change events
+ * and transcribe-sources.js clears the URL field. The input and change events
  * on a URL field do the same for a link. An engine added later joins the two
  * lists here, as docs/adding-an-stt-engine.md says.
  *
@@ -48,8 +48,8 @@
 
   function urlInputs(url) {
     // the link takes the place of any file: a file input with a file wins at
-    // submit in every engine, and only the cloud engines clear theirs on a
-    // URL change
+    // submit in every engine. The URL change event below clears them too
+    // (transcribe-sources.js, #599), but not in a page without that file
     FILE_INPUTS.forEach((selector) => {
       const input = document.querySelector(selector);
       if (input !== null) input.value = '';

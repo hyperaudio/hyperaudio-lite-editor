@@ -1,7 +1,7 @@
 /**
  * hyperaudio-lite-editor-assemblyai.js
  * (C) The Hyperaudio Project
- * @version 1.3.46 — last changed in release 1.3.46
+ * @version 1.3.56 — last changed in release 1.3.56
  * @license AGPL-3.0-only
  *
  * AssemblyAI (Cloud) transcription — called directly from the browser with the
@@ -51,16 +51,6 @@ let assemblyaiTranscriptionMeta = {};
 class AssemblyAIService extends HTMLElement {
   constructor() {
     super();
-  }
-
-  clearMediaUrl(event) {
-    event.preventDefault();
-    document.querySelector('#assemblyai-media').value = "";
-  }
-
-  clearFilePicker(event) {
-    event.preventDefault();
-    document.querySelector('#assemblyai-file').value = "";
   }
 
   updatePlayerWithLocalFile() {
@@ -162,8 +152,7 @@ class AssemblyAIService extends HTMLElement {
 customElements.define('assemblyai-service', AssemblyAIService);
 
 function addAssemblyAIListeners(el) {
-  document.querySelector('#assemblyai-file').addEventListener('change', el.clearMediaUrl);
-  document.querySelector('#assemblyai-media').addEventListener('change', el.clearFilePicker);
+  // choosing a file clears the URL and a URL the file: transcribe-sources.js (#599)
   document.querySelector('#assemblyai-file').addEventListener('change', el.updatePlayerWithLocalFile);
 
   document.querySelector('#assemblyai-submit-btn').addEventListener('click', (event) => {
