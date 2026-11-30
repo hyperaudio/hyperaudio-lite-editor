@@ -3,7 +3,7 @@
  * .hyperaudio PROJECT SAVE — format, container, OPFS working copy, UI
  * ============================================================================
  *
- * @version 1.3.56 — last changed in release 1.3.56
+ * @version 1.3.57 — last changed in release 1.3.57
  *
  * Implements the .hyperaudio format v1.2 (normative spec:
  * docs/hyperaudio-format.md — originated in issue #403). 1.1 added media.kind
@@ -1491,6 +1491,11 @@
       // Media: original file via an object URL; a "link" descriptor plays the
       // remote URL directly (degraded is declared by the caller's messaging).
       const player = document.querySelector('#hyperplayer');
+      // A project opens paused (#868). Play pressed on an empty player leaves
+      // it waiting for media, and a new source does not stop a player that
+      // had none, so the next project's media would start by itself, and its
+      // transcript, set up after the play event, would never highlight.
+      player.pause();
       if (loaded.mediaFile) {
         player.src = URL.createObjectURL(loaded.mediaFile);
       } else if (!loaded.recovered && loaded.project.media.kind === 'link' && loaded.project.media.url) {
