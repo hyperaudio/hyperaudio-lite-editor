@@ -439,7 +439,16 @@
     let holder = document.querySelector('.transcript-holder');
     transcriptCache = holder.cloneNode(true);
     captionMode = true;
-    hyperaudioGenerateCaptionsFromTranscript();
+    // Captions that follow the transcript are rebuilt from it, so the view
+    // shows its latest edits. Imported or hand-edited captions are only drawn
+    // from their saved rows (#873): a rebuild here also wrote the player's
+    // track and the WebVTT and SRT links, replacing those captions with the
+    // transcript's while the rows still showed them.
+    if (updateCaptionsFromTranscript === false && typeof captionCache === 'string' && captionCache !== '') {
+      populateCaptionEditor(null);
+    } else {
+      hyperaudioGenerateCaptionsFromTranscript();
+    }
     reflectViewSwitch();
     // The divergence warning (#506), raised where it's relevant: entering the
     // caption editor while the captions are curated. It rides the shared
