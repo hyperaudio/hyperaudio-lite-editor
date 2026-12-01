@@ -149,10 +149,19 @@
     ['mousedown', 'keydown', 'click'].forEach((type) => link.addEventListener(type, build, true));
     // any edit makes it stale; the settle pass says so too, for edits it makes itself
     document.addEventListener('input', (e) => {
-      if (e.target && e.target.closest && e.target.closest('#hypertranscript') !== null) downloadHtmlStale = true;
+      if (e.target && e.target.closest && e.target.closest('#hypertranscript') !== null) {
+        downloadHtmlStale = true;
+        captionsBehindTranscript = true;
+      }
     }, true);
   });
   let updateCaptionsFromTranscript = true;
+  // The transcript has been edited since the captions were last built from it
+  // (#874). Typing, pasting and Find and replace all set it, and the settle
+  // pass rebuilds the captions while it is set, even once the transcript has
+  // lost the cursor: clicking away straight after an edit used to skip the
+  // rebuild, leaving the captions without the edit.
+  let captionsBehindTranscript = false;
   let captionMode = false; // used to detect whether we need to sanitise amongst other things
   let transcriptRequiresInit = false; // to know whether a transcript has been loaded while in captionMode and so not initialised
   const transcriptInputWired = new WeakSet(); // the transcript elements whose input/blur listeners are attached (#675)
@@ -413,6 +422,7 @@
     // false AFTER dispatching this event, and the project-open path applies
     // saved options without firing it at all.
     updateCaptionsFromTranscript = true;
+    captionsBehindTranscript = false;
   }, false);
 
   // Segmented view switch (transcript/captions): both segments stay clickable
@@ -1254,7 +1264,8 @@
           : rootnode.innerHTML.replace(/ class=".*?"/g, ''));
         downloadHtmlStale = true;
 
-        if (isTranscriptFocused === true && updateCaptionsFromTranscript === true) {
+        if ((isTranscriptFocused === true || captionsBehindTranscript === true)
+            && updateCaptionsFromTranscript === true) {
           const hypertranscript = serialized();
           const words = document.querySelectorAll("[data-m]");
           hyperaudioInstance.wordArr = hyperaudioInstance.createWordArray(words);
@@ -1876,6 +1887,7 @@
   };
 
   function generateCaptionsFromTranscript(hypertranscript, sourceMedia, track) {
+    captionsBehindTranscript = false;
     const cap1 = caption();
     // one route for both views: the only difference was which transcript to
     // read, and that is what captionSourceWithoutStruckWords answers
