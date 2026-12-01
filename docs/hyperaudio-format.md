@@ -62,13 +62,15 @@ skip) travel **as data** (`struck`, options) on top of the intact original
 media, and are applied at playback and at export time. Only *rendered* export
 products stay out.
 
-> **Privacy consequence — share exports, not project files.** Because the
+> **Privacy consequence – share cut exports, not project files.** Because the
 > container preserves the work in full, it includes the *complete original
-> media* and every redacted word as recoverable data. A `.hyperaudio` given to
-> someone else discloses exactly what its editor struck out. When redactions
-> or cuts matter, share a *rendered export* (or a flattened new project whose
-> media is the rendered result); treat the project file itself like a source
-> document.
+> media* and every struck word as recoverable data. A `.hyperaudio` given to
+> someone else discloses exactly what its editor struck out. So do the
+> exports that go with the original media, which keep struck words: HTML,
+> Markdown, Word and Hyperaudio JSON show or mark them as struck, and the
+> Interactive Transcript plays the original media. When struck words must not
+> be shared, share an *Edited media* export and the files that come with it,
+> or plain text, and treat the project file itself like a source document.
 
 ### 1.2 Format identity
 
@@ -366,7 +368,7 @@ origin.
 | `end` | number | End in **seconds** (float). |
 | `text` | string | The word, without its trailing space. |
 | `space` | bool | `true` = a word boundary (space) follows the word. `false` = fragment glued to the next one (e.g. hyphenated words split by the engine). Default when absent: `true`. |
-| `struck` | bool | `true` = **redacted** word (struck out): excluded from playback and from every export, but text and timings remain. Default when absent: `false`. **Do not serialize defaults** (smaller files, backward compatibility with pre-existing JSON). |
+| `struck` | bool | `true` = **struck** word (struck out): skipped in playback, left out of captions built from the transcript, and cut from Edited media exports, but text and timings remain. Default when absent: `false`. **Do not serialize defaults** (smaller files, backward compatibility with pre-existing JSON). |
 
 **`paragraphs[]`** — the paragraph/turn structure:
 

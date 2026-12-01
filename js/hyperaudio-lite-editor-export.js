@@ -1,7 +1,7 @@
 /**
  * hyperaudio-lite-editor-export.js
  * (C) The Hyperaudio Project
- * @version 1.3.55 — last changed in release 1.3.55
+ * @version 1.3.58 — last changed in release 1.3.58
  * @license AGPL-3.0-only
  *
  * Export/import custom elements: transcript downloads and the Deepgram JSON,
@@ -673,11 +673,15 @@ function htmlToJson(html) {
         const d = parseInt(span.getAttribute('data-d'), 10) || 0;
         const text = span.textContent.replace(/\s+$/, '');
         if (!isNaN(m) && text.length > 0) {
-          words.push({
+          const word = {
             start: m / 1000,
             end: (m + d) / 1000,
             text: text
-          });
+          };
+          // a struck word is marked, as the project file marks it (#876):
+          // without the mark it came out as ordinary speech
+          if (/line-through/.test(span.getAttribute('style') || '')) word.struck = true;
+          words.push(word);
         }
       }
 
@@ -772,6 +776,7 @@ function jsonToHtml(jsonData) {
         const span = document.createElement('span');
         span.setAttribute('data-m', String(Math.round(w.start * 1000)));
         span.setAttribute('data-d', String(Math.round((w.end - w.start) * 1000)));
+        if (w.struck === true) span.style.textDecoration = 'line-through';   // #876
         span.textContent = w.text + ' ';
         pEl.appendChild(span);
       }

@@ -3,14 +3,15 @@
  * TRANSCRIPT DOCUMENT EXPORTS (#467) — TXT and Markdown
  * ============================================================================
  *
- * @version 1.3.25 — last changed in release 1.3.25
+ * @version 1.3.58 — last changed in release 1.3.58
  *
  * Rendered document exports of the transcript, added to the FILE →
- * Export / Import submenu. RENDERED means the semantics of the format doc's
- * § 1.1 privacy caveat (share rendered exports, not project files):
+ * Export / Import submenu. They go with no media, so they follow the rule
+ * for documents (#611, confirmed in #876):
  *
- *   - struck (redacted) words are kept where the format can SHOW that they
- *     were struck, and dropped where it cannot (#611). Markdown marks them
+ *   - struck words are kept where the format can SHOW that they were
+ *     struck, and dropped where it cannot. Neither is redaction: a struck
+ *     word stays readable in Markdown and Word (#876). Markdown marks them
  *     `~~word~~`; plain text has no way to say it, and including them there
  *     would silently promote removed speech to kept speech — a reader could
  *     not tell. (This used to say "matching the media-export semantics",

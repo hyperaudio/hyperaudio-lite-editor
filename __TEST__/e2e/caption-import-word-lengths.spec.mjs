@@ -26,7 +26,11 @@ test('imported words have lengths, and regenerated captions end with them (#875)
   // Regenerate: the captions are rebuilt from these words
   await page.click('#caption-editor-btn');
   await page.waitForSelector('#captions-display .caption');
-  await page.evaluate(() => document.getElementById('regenerate-captions').click());   // the dialog's Confirm
+  // open the Caption Regeneration dialog and press Confirm
+  await page.evaluate(() => {
+    document.getElementById('regenerate-captions-modal').checked = true;
+    document.getElementById('regenerate-captions').click();
+  });
   await expect.poll(() => page.evaluate(() =>
     decodeURIComponent(document.getElementById('download-vtt').getAttribute('href') || ''))).toContain('Hello there');
   const vttOut = await page.evaluate(() => decodeURIComponent(document.getElementById('download-vtt').getAttribute('href') || ''));
