@@ -1553,6 +1553,15 @@
     if (vttRow !== null) vttRow.style.display = show;
     if (srtRow !== null) srtRow.style.display = show;
     updateVttNote();
+    // the new project says what it holds (#878): with Entire media nothing
+    // is cut, so it keeps every struck word
+    const projectNote = document.getElementById('export-project-note');
+    if (projectNote !== null) {
+      const cut = sourceEdited.checked || (sourceClip !== null && sourceClip.checked);
+      projectNote.textContent = cut
+        ? 'edits applied, struck words removed, safe to share'
+        : 'nothing cut, struck words kept';
+    }
     // the flattened project (#455) needs a transcript to flatten, and the
     // container writer to be loaded
     if (projectRow !== null) {
