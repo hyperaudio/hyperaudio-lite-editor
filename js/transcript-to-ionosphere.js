@@ -1,5 +1,5 @@
 /*! (C) The Hyperaudio Project. AGPL 3.0 @license: https://www.gnu.org/licenses/agpl-3.0.en.html */
-/*! Hyperaudio Lite Editor - ionosphere (AT Protocol) transcript export. @version 1.3.53 — last changed in release 1.3.53 */
+/*! Hyperaudio Lite Editor - ionosphere (AT Protocol) transcript export. @version 1.3.58 — last changed in release 1.3.58 */
 
 // Self-contained, modular export feature. To remove it entirely: delete this
 // file and ionosphere-reader.js, their <script> tags in index.html, and the
@@ -118,7 +118,10 @@
 
   // { words:[{start,end,text}], paragraphs:[{start,end,speaker?}] } -> record set.
   function transcriptJsonToIonosphere(data, opts) {
-    const words = (data && data.words) || [];
+    // Struck words are left out (#877): these records have no way to mark a
+    // strike, so a struck word would be published as ordinary speech. A
+    // paragraph whose words are all struck is left out with them, below.
+    const words = ((data && data.words) || []).filter((w) => w.struck !== true);
     const paragraphs = (data && data.paragraphs) || [];
     const did = opts.did;
     const rkey = opts.rkey;
@@ -515,7 +518,7 @@
       + '<div class="modal"><div class="modal-box relative" style="max-width:28rem">'
       + '<label for="ionosphere-publish-modal" class="btn btn-sm btn-circle absolute right-2 top-2" aria-label="Close">✕</label>'
       + '<h3 class="text-lg font-bold">Publish to your PDS</h3>'
-      + '<p style="margin-top:8px; font-size:0.9rem; opacity:0.75">Writes this transcript to your AT Protocol repository as ionosphere records, under your own account. Sign in with an app password, not your main one — you can make one in your account settings and revoke it at any time. It is used for this publish only and never stored.</p>'
+      + '<p style="margin-top:8px; font-size:0.9rem; opacity:0.75">Writes this transcript to your AT Protocol repository as ionosphere records, under your own account, where anyone can read it. Struck words are left out. Sign in with an app password, not your main one — you can make one in your account settings and revoke it at any time. It is used for this publish only and never stored.</p>'
       + '<form id="ionosphere-publish-form" style="display:flex; flex-direction:column; gap:12px; margin-top:16px">'
       + '<input id="ionosphere-handle" type="text" autocomplete="username" placeholder="Handle, e.g. you.bsky.social" class="input input-bordered w-full" />'
       + '<div class="key-field" style="max-width:none"><input id="ionosphere-app-password" type="password" autocomplete="current-password" placeholder="App password" class="input input-bordered w-full" />'
