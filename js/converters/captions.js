@@ -1,7 +1,7 @@
 /**
  * converters/captions.js
  * (C) The Hyperaudio Project
- * @version 1.3.55 — last changed in release 1.3.55
+ * @version 1.3.58 — last changed in release 1.3.58
  * @license AGPL-3.0-only
  *
  * A caption file, SRT or WebVTT, as transcript markup (#751). The file's
@@ -49,9 +49,13 @@
     const rule = paragraphRule();
     const starts = rule !== null ? rule(words) : new Set();
     let html = '<article><section><p>';
+    // each word with its length as well as its start (#875): without one, a
+    // word typed in place of it got no length, and captions rebuilt from the
+    // transcript ran on past the end of their words
     captionWords.forEach((w, i) => {
       if (starts.has(i)) html += '</p><p>';
-      html += '<span data-m="' + w.ms + '">' + w.html + ' </span>';
+      const d = Math.max(0, Math.round(words[i].end * 1000) - w.ms);
+      html += '<span data-m="' + w.ms + '" data-d="' + d + '">' + w.html + ' </span>';
     });
     return html + '</p></section></article>';
   }
