@@ -1,7 +1,7 @@
 /**
  * media-export.js
  * (C) The Hyperaudio Project
- * @version 1.3.56 — last changed in release 1.3.56
+ * @version 1.3.58 — last changed in release 1.3.58
  * @license AGPL-3.0-only
  *
  * Media export via mediabunny (#289, #291, #292): export the loaded media as
@@ -1806,7 +1806,7 @@
     if (sourceNote === null) return;
     sourceNote.style.display = edits ? '' : 'none';
     sourceNote.textContent = edits
-      ? 'Entire media exports your file as it is — nothing is cut, and anything struck out is still in it, and in the transcript and captions. Edited media applies the cuts and re-renders the file.'
+      ? 'Entire media exports your file as it is: nothing is cut, and anything struck out is still in it and in the transcript. Captions leave out struck words, unless they were edited or imported. Edited media applies the cuts and re-renders the file.'
       : '';
   };
 
@@ -1983,6 +1983,41 @@
     }
   };
 
+  // Before an export that cuts struck words (#876): captions that follow the
+  // transcript leave struck words out already, but edited or imported ones
+  // keep their own text. With such captions and a struck word in the
+  // transcript, offer to regenerate them. Resolves false on Cancel.
+  const captionsReadyForCut = async () => {
+    const follow = typeof window.hyperaudioCaptionsFollowTranscript === 'function'
+      ? window.hyperaudioCaptionsFollowTranscript() : true;
+    if (follow) return true;
+    const root = typeof window.currentTranscriptRoot === 'function'
+      ? window.currentTranscriptRoot() : document.getElementById('hypertranscript');
+    if (root === null || root.querySelector('[data-m][style*="line-through"]') === null) return true;
+    const save = window.HyperaudioSave;
+    if (!save || typeof save.dialog !== 'function') return true;
+    const choice = await save.dialog(
+      'These captions were edited or imported, so words struck out since then may still be in them. '
+      + 'They’ll be cut from the sound but may still appear in the captions.\n\n'
+      + 'Regenerating builds the captions again from the transcript, without struck words, '
+      + 'and replaces any changes made in the Captions view.',
+      {
+        title: 'Struck words may still be in the captions',
+        warning: true,
+        // Regenerate is the default: the dialog focuses its middle button,
+        // so Regenerate takes that place and Enter chooses it
+        extraLabel: 'Regenerate and export',
+        confirmLabel: 'Export as they are',
+        cancelLabel: 'Cancel',
+      },
+    );
+    if (choice === false) return false;
+    if (choice === 'extra' && typeof window.hyperaudioRegenerateCaptions === 'function') {
+      window.hyperaudioRegenerateCaptions();
+    }
+    return true;
+  };
+
   const runExport = async () => {
     if (exporting) return;
     const fmt = FORMATS.find((f) => f.id === formatSelect.value);
@@ -2023,6 +2058,17 @@
       : edited ? editedSections(duration) : [{ start: 0, end: duration }];
     if (clip !== null && keptDuration(sections) < 0.05) {
       setStatus('Nothing to export: everything in the selection is struck out.');
+      setProgress(null);
+      exporting = false;
+      startBtn.classList.remove('btn-disabled');
+      return;
+    }
+    // Edited or imported captions keep their own text, so a word struck since
+    // they were made is cut from the sound but stays in them (#876). Ask
+    // before an export that cuts struck words and carries captions.
+    if ((edited || clip !== null) && (burn || wantRetime || wantVtt || wantSrt || wantProject)
+        && !(await captionsReadyForCut())) {
+      setStatus('');
       setProgress(null);
       exporting = false;
       startBtn.classList.remove('btn-disabled');

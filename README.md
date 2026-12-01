@@ -48,11 +48,11 @@ Edit in the usual way — fix words, add punctuation, split and merge paragraphs
 
 <img alt="Search and replace" src="docs/images/search-and-replace.png" width="860">
 
-### Strike out to redact and cut
+### Strike out to cut
 
-Strike out words to remove them — from the transcript, from playback, and from any exported media.
+Strike out words to cut them from playback and from Edited media exports. Struck words stay in the transcript, shown struck through, and in the transcript downloads (HTML, Markdown, Word and Hyperaudio JSON). To share a recording with words removed, export Edited media.
 
-<img alt="Strike out to redact" src="docs/images/strikeout-to-redact.png" width="860">
+<img alt="Strike out to cut" src="docs/images/strikeout-to-redact.png" width="860">
 
 ### Remove silent gaps
 

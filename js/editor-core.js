@@ -162,6 +162,9 @@
   // lost the cursor: clicking away straight after an edit used to skip the
   // rebuild, leaving the captions without the edit.
   let captionsBehindTranscript = false;
+  // whether the captions follow the transcript, or were edited or imported:
+  // the media export asks before cutting struck words from the latter (#876)
+  window.hyperaudioCaptionsFollowTranscript = () => updateCaptionsFromTranscript === true;
   let captionMode = false; // used to detect whether we need to sanitise amongst other things
   let transcriptRequiresInit = false; // to know whether a transcript has been loaded while in captionMode and so not initialised
   const transcriptInputWired = new WeakSet(); // the transcript elements whose input/blur listeners are attached (#675)
