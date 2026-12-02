@@ -31,7 +31,16 @@
     if (cost !== null) rows.push(["Estimated cost", cost]);
     const timing = formatUnreliableTiming(info.unreliableTiming);
     if (timing !== null) rows.push(["Timing", timing]);
-    container.innerHTML = rows.map(([label, value]) => `<p><strong>${label}:</strong> ${value}</p>`).join("");
+    // as text: a value can come from an imported file, such as the language
+    // in a Deepgram JSON file, and is never markup
+    container.textContent = "";
+    rows.forEach(([label, value]) => {
+      const p = document.createElement("p");
+      const strong = document.createElement("strong");
+      strong.textContent = `${label}:`;
+      p.append(strong, ` ${value}`);
+      container.appendChild(p);
+    });
   }
 
   // Where a transcript's word times cannot be right (squeezedRanges in
@@ -360,10 +369,15 @@
         const inner = typeof serializeTranscriptHtml === 'function'
           ? serializeTranscriptHtml(document.querySelector('#hypertranscript'))
           : getTranscriptData();
+        // The media and captions references sit inside src="…" in the page, so
+        // they are escaped there: an address kept as typed (or an HLS address)
+        // could otherwise carry a quote that ends the attribute
+        const attr = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         let html = hyperaudioTemplate
           .replace('{hypertranscript}', () => inner)
-          .replace('{sourcemedia}', () => mediaSrc)
-          .replace('{sourcevtt}', () => (vtt !== '' ? vttName : ''));
+          .replace('{sourcemedia}', () => attr(mediaSrc))
+          .replace('{sourcevtt}', () => (vtt !== '' ? attr(vttName) : ''));
         if (vtt === '') html = html.replace(/<track[^>]*>/i, '');
         // the project's title in the tab, the unfurl and on the page (#563) —
         // the same filler the media-export route uses, so both agree

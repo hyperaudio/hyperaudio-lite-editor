@@ -1,7 +1,7 @@
 /**
  * hls-source.js
  * (C) The Hyperaudio Project
- * @version 1.3.44 — last changed in release 1.3.44
+ * @version 1.3.59 — last changed in release 1.3.59
  * @license AGPL-3.0-only
  *
  * Transcribe from a remote media URL — including HLS VOD (.m3u8) — by resolving
@@ -454,7 +454,10 @@ function parseMediaPlaylist(text, baseUrl) {
     if (/^#EXT-X-KEY:/i.test(line)) {
       const method = (line.match(/METHOD=([^,\s]+)/i) || [])[1];
       if (method && method.toUpperCase() !== 'NONE') {
-        throw new Error(`This stream is encrypted (${method}) — encrypted HLS streams are not supported.`);
+        // a method is named like AES-128 or SAMPLE-AES: any other value from
+        // the playlist is left out of the message
+        const named = /^[A-Z0-9-]+$/i.test(method) ? ` (${method})` : '';
+        throw new Error(`This stream is encrypted${named} — encrypted HLS streams are not supported.`);
       }
       continue;
     }

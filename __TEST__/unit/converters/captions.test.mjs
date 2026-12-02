@@ -104,3 +104,30 @@ test('cue times without hours are read, alone or mixed with times that have them
   const html = vtt('WEBVTT\n\n00:01.000 --> 00:03.000\none two\n\n00:05.500 --> 01:00:06.000\nthree\n');
   assert.deepEqual(spans(html).map((w) => [w.html, w.ms]), [['one', 1000], ['two', 2000], ['three', 5500]]);
 });
+
+// Styling tags come through bare, without attributes, and <font> is dropped
+// with its text kept. Anything else stays text.
+test('styling tags lose their attributes, a tab between them included', () => {
+  const html = vtt('WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nOne <b\tdata-x="1">two</b> <i class="y">three</i> <u data-z=z>four</u>\n');
+  assert.ok(!/data-x|data-z|class=/.test(html), html);
+  assert.deepEqual(spans(html).map((w) => w.html), ['One', '<b>two</b>', '<i>three</i>', '<u>four</u>']);
+});
+
+test('<font> tags are dropped and their words kept, unbroken', () => {
+  const html = srt('1\n00:00:00,000 --> 00:00:02,000\n<font color="#ffff00">yellow words</font> plain\n');
+  assert.ok(!/font/i.test(html), html);
+  assert.deepEqual(spans(html).map((w) => w.html), ['yellow', 'words', 'plain']);
+});
+
+test('a tag that is not a styling tag stays as text', () => {
+  const html = vtt('WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n<img src=x> <b/> word\n');
+  assert.ok(!/<img|<b\/>/.test(html), html);
+  assert.ok(html.includes('&lt;img'), html);
+});
+
+test('a long run that is nearly an SSA block is handled at once', () => {
+  const started = Date.now();
+  const html = vtt('WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n{[a]' + 'a'.repeat(5000) + '! word\n');
+  assert.ok(Date.now() - started < 200);
+  assert.ok(html.includes('word'));
+});
