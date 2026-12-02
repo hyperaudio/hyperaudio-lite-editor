@@ -48,11 +48,11 @@ Edit in the usual way — fix words, add punctuation, split and merge paragraphs
 
 <img alt="Search and replace" src="docs/images/search-and-replace.png" width="860">
 
-### Strike out to redact and cut
+### Strike out to cut
 
-Strike out words to remove them — from the transcript, from playback, and from any exported media.
+Strike out words to cut them from playback and from Edited media exports. Struck words stay in the transcript, shown struck through, and in the transcript downloads (HTML, Markdown, Word and Hyperaudio JSON). To share a recording with words removed, export Edited media.
 
-<img alt="Strike out to redact" src="docs/images/strikeout-to-redact.png" width="860">
+<img alt="Strike out to cut" src="docs/images/strikeout-to-redact.png" width="860">
 
 ### Remove silent gaps
 
@@ -103,7 +103,7 @@ Since v1.0.0 your work lives in a **project library** in the browser: edits auto
 
 ### How to Use
 
-Edit in the usual way – add punctuation, create and merge paragraphs etc. Place speaker names in square brackets ie [Maria]. It's recommended that in order to maintain word timings you don't paste large blocks of text. Double-click on words to set the playhead at that point.
+Edit in the usual way – add punctuation, create and merge paragraphs etc. Place speaker names in square brackets ie [Maria]. It's recommended that in order to maintain word timings you don't paste large blocks of text. Double-click on words to set the playhead at that point. To see which edits keep word timings, and which downloads keep struck words, read [Editing the text, and what it does to the timings](docs/editing-and-timings.md).
 
 ### Lightweight, Performant and Installable
 

@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 const require = createRequire(import.meta.url);
 const { srt, vtt, captionWordsToHtml } = require('../../../js/converters/captions.js');
 const read = (name) => readFileSync(new URL('../../fixtures/converters/' + name, import.meta.url), 'utf8');
-const spans = (html) => [...html.matchAll(/<span data-m="(\d+)">(.*?) <\/span>/g)].map((m) => ({ ms: Number(m[1]), html: m[2] }));
+const spans = (html) => [...html.matchAll(/<span data-m="(\d+)" data-d="(\d+)">(.*?) <\/span>/g)].map((m) => ({ ms: Number(m[1]), d: Number(m[2]), html: m[3] }));
 const paragraphs = (html) => html.split('</p><p>').map((p) => spans(p).map((s) => s.html.replace(/<[^>]*>/g, '')).join(' '));
 
 test('an SRT file: the words timed across their cues, the tags kept, and a paragraph after the pause', () => {
@@ -49,6 +49,18 @@ test('the word list itself: a cue\'s words end where the next starts, the last a
     { ms: 6000, html: 'Three.', cueEnd: 7, lastInCue: true },
   ]);
   assert.deepEqual(paragraphs(html), ['One two.', 'Three.']);
+});
+
+// #875 — each word is written with its length: to the next word's start
+// within its cue, to the cue's end for the cue's last word, and the time
+// between cues left as a gap
+test('each word has a length, and the gap between cues stays a gap (#875)', () => {
+  const words = spans(vtt('WEBVTT\n\n00:00:00.000 --> 00:00:00.500\nHello there\n\n00:00:00.500 --> 00:00:01.000\nfrom the video\n\n00:00:03.000 --> 00:00:04.000\nLater on\n'));
+  assert.deepEqual(words.map((w) => [w.html, w.ms, w.d]), [
+    ['Hello', 0, 250], ['there', 250, 250],
+    ['from', 500, 167], ['the', 667, 166], ['video', 833, 167],
+    ['Later', 3000, 500], ['on', 3500, 500],
+  ]);
 });
 
 // #842 — a WebVTT cue that times its own words with inline timestamps
