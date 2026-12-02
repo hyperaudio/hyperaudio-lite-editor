@@ -65,6 +65,8 @@
     if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return;
     if (typeof e.key !== 'string' || e.key.toLowerCase() !== 'x') return;
     if (!selectionInTranscript()) return;
+    // a read-only tab (#653) has no Strike out on its selection bar either
+    if (document.documentElement.classList.contains('ha-readonly')) return;
     e.preventDefault();
     strikeSelection();
   }, true);

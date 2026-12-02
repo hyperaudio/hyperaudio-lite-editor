@@ -134,3 +134,40 @@ test('a one-character deletion gets no hint (#794)', async ({ page }) => {
   await page.waitForTimeout(300);
   await expect(dialog(page)).not.toBeVisible();
 });
+
+test('a strike made with ⌘⇧X is saved, and survives a reload (#881)', async ({ page }) => {
+  await expect.poll(() => page.evaluate(() => window.HyperaudioSave.library.currentId())).not.toBeNull();
+  await expect(page.locator('#project-save-btn')).not.toHaveClass(/dirty/);
+  const words = await select(page, 2, 3);
+  await shortcut(page);
+  expect(await struck(page)).toEqual(words);
+  await expect(page.locator('#project-save-btn')).toHaveClass(/dirty/);
+  // let the draft land before reloading
+  await expect.poll(() => page.evaluate(async () => {
+    const id = window.HyperaudioSave.library.currentId();
+    try {
+      const root = await navigator.storage.getDirectory();
+      const dir = await (await root.getDirectoryHandle('work')).getDirectoryHandle(id);
+      return (await (await (await dir.getFileHandle('draft.json')).getFile()).text()).includes('line-through');
+    } catch (e) { return false; }
+  }), { timeout: 15000 }).toBe(true);
+  await page.reload();
+  await page.waitForSelector('#hypertranscript [data-m]');
+  await expect.poll(() => struck(page)).toEqual(words);
+});
+
+test('⌘⇧X strikes nothing in a read-only tab (#881, #653)', async ({ page }) => {
+  await page.evaluate(() => document.documentElement.classList.add('ha-readonly'));
+  await select(page, 2, 3);
+  await shortcut(page);
+  expect(await struck(page)).toEqual([]);
+});
+
+test('a strike made with the toolbar button marks the project changed (#881)', async ({ page }) => {
+  await expect.poll(() => page.evaluate(() => window.HyperaudioSave.library.currentId())).not.toBeNull();
+  await expect(page.locator('#project-save-btn')).not.toHaveClass(/dirty/);
+  const words = await select(page, 2, 3);
+  await page.evaluate(() => document.getElementById('strikethrough').click());
+  expect(await struck(page)).toEqual(words);
+  await expect(page.locator('#project-save-btn')).toHaveClass(/dirty/);
+});
