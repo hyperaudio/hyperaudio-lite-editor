@@ -1,7 +1,7 @@
 /**
  * media-export.js
  * (C) The Hyperaudio Project
- * @version 1.3.58 — last changed in release 1.3.58
+ * @version 1.3.59 — last changed in release 1.3.59
  * @license AGPL-3.0-only
  *
  * Media export via mediabunny (#289, #291, #292): export the loaded media as
@@ -503,8 +503,8 @@
     if (inner === null) return null;
     let html = hyperaudioTemplate
       .replace('{hypertranscript}', () => inner)
-      .replace('{sourcemedia}', () => mediaSrc)
-      .replace('{sourcevtt}', () => (trackSrc || ''));
+      .replace('{sourcemedia}', () => escapeAttr(mediaSrc))
+      .replace('{sourcevtt}', () => escapeAttr(trackSrc || ''));
     if (!trackSrc) html = html.replace(/<track[^>]*>/i, '');
     return fillExportIdentity(html, inner, ctx.title);
   };

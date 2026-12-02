@@ -1,7 +1,7 @@
 /**
  * hyperaudio-lite-editor-more-languages.js
  * (C) The Hyperaudio Project
- * @version 1.3.56 — last changed in release 1.3.56
+ * @version 1.3.59 — last changed in release 1.3.59
  * @license AGPL-3.0-only
  *
  * The More languages tab (#815): speech-to-text models made for one language
@@ -277,7 +277,7 @@ function loadMoreLanguagesClient(modal, workerBaseUrl) {
     if (typeof setTranscriptBusy === "function") setTranscriptBusy(false);
     console.error("More languages error: " + text);
     const advice = adviceFor(stage, text);
-    const detail = text ? '<br/><span style="font-size:80%; opacity:0.7">' + String(text).slice(0, 200).replace(/</g, '&lt;') + '</span>' : '';
+    const detail = text ? '<br/><span style="font-size:80%; opacity:0.7">' + String(text).slice(0, 200).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</span>' : '';
     if (typeof showTranscriptNotice === "function") {
       showTranscriptNotice('<div class="vertically-centre"><img src="' + errorSvg + '" width="50" alt="error" style="margin: auto; display: block;"><br/><center>Sorry.<br/>Transcription failed.' + (advice ? '<br/>' + advice : '') + detail + '</center></div>');
     }

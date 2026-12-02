@@ -1,7 +1,7 @@
 /**
  * converters/captions.js
  * (C) The Hyperaudio Project
- * @version 1.3.58 — last changed in release 1.3.58
+ * @version 1.3.59 — last changed in release 1.3.59
  * @license AGPL-3.0-only
  *
  * A caption file, SRT or WebVTT, as transcript markup (#751). The file's
@@ -142,16 +142,25 @@
   }
 
   // Cue text as it may appear: SSA-style tags stripped, HTML escaped, and the
-  // supported styling tags (font, b, u, i, s) let back through.
-  // Modified version of regex from Phil Haack's blog: http://haacked.com/archive/2004/10/25/usingregularexpressionstomatchhtml.aspx
-  // Later modified by kev: http://kevin.deldycke.com/2007/03/ultimate-regular-expression-for-html-tag-parsing-with-php/
+  // supported styling tags let back through as bare tags.
+  //
+  // Only <b>, <i>, <u> and <s> come back, and never with attributes: a tag's
+  // attributes are dropped, so <b class="x"> becomes <b>. <font> tags are
+  // dropped and their text kept. A tag with attributes has a space in it, and
+  // the words are split on spaces, so such tags were garbled across word spans
+  // anyway. Everything else stays escaped, as text.
+  //
+  // The SSA pattern matches what it always did, written so that each repeat
+  // starts with "[" and nothing can be matched two ways: the nested
+  // quantifiers it had took time that doubled with every two characters of a
+  // crafted run.
+  const SSA_BLOCK = /\{(?:\[\w\]+\(?\w[\w,]*\)?)+\}/gi;
+  const FONT_TAG = /&lt;\/?font\b[^&]*?&gt;/gi;
+  const STYLING_TAG = /&lt;(\/?)(b|i|u|s)(?:\s[^&]*?)?&gt;/gi;
   function cueText(joined) {
-    let text = joined.replace(/\{(\[\w]+\(?([\w\d]+,?)+\)?)+\}/gi, '');
+    let text = joined.replace(SSA_BLOCK, '');
     text = text.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    return text.replace(
-      /&lt;(\/?(font|b|u|i|s))((\s+(\w|\w[\w\-]*\w)(\s*=\s*(?:\".*?\"|'.*?'|[^'\">\s]+))?)+\s*|\s*)(\/?)&gt;/gi,
-      '<$1$3$7>'
-    );
+    return text.replace(FONT_TAG, '').replace(STYLING_TAG, '<$1$2>');
   }
 
   /**
