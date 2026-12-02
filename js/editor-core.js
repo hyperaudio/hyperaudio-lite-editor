@@ -1234,7 +1234,21 @@
                 span.setAttribute("data-m",walker.currentNode.parentNode.getAttribute("data-m"));
                 walker.currentNode.parentNode.before(span);
               } else {
-                let nextStart = walker.currentNode.parentNode.nextElementSibling.getAttribute("data-m");
+                // The label is timed to the speech it introduces: the next
+                // word. At the end of a paragraph that word is in the next
+                // paragraph, and at the end of the transcript there is none,
+                // so the label takes the end of the word it was typed after
+                // (#418). Without this the label was removed and then lost.
+                const parentSpan = walker.currentNode.parentNode;
+                let nextEl = parentSpan.nextElementSibling;
+                if (!nextEl || !nextEl.hasAttribute("data-m")) {
+                  const allSpans = Array.from(rootnode.querySelectorAll("span[data-m]"));
+                  nextEl = allSpans[allSpans.indexOf(parentSpan) + 1] || null;
+                }
+                const nextStart = nextEl
+                  ? nextEl.getAttribute("data-m")
+                  : String((parseInt(parentSpan.getAttribute("data-m"), 10) || 0)
+                    + (parseInt(parentSpan.getAttribute("data-d"), 10) || 0));
                 span.setAttribute("data-m",nextStart);
                 let newSpan = document.createElement("span");
                 newSpan.setAttribute("data-m",nextStart);
@@ -1246,7 +1260,7 @@
                 // set the cursor
                 const range = document.createRange();
                 const sel = window.getSelection();
-                range.setStartBefore(newSpan.nextElementSibling);
+                range.setStartAfter(newSpan);
                 range.collapse(true);
                 sel.removeAllRanges();
                 sel.addRange(range);
