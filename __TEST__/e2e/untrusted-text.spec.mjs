@@ -88,7 +88,7 @@ test('an encrypted HLS stream is refused, and its method shown only if it is a p
 });
 
 test('the Interactive Transcript export keeps an HLS address with a quote inside its src', async ({ page }) => {
-  const hls = 'https://probe.example.com/live/a"data-probe="1.m3u8';
+  const hls = 'https://probe.example.com/live/a"data-probe="1<img data-probe=2>.m3u8';
   await page.evaluate(async (u) => {
     await window.attachMediaPlayback(document.getElementById('hyperplayer'), u, true);
   }, hls);
@@ -101,7 +101,10 @@ test('the Interactive Transcript export keeps an HLS address with a quote inside
   const downloadPromise = page.waitForEvent('download');
   await page.click('#interactive-export-download');
   const html = fs.readFileSync(await (await downloadPromise).path(), 'utf8');
+  // the media fails to load, so the page's own missing-media note runs too
+  await page.route('https://probe.example.com/**', (route) => route.abort());
   await page.setContent(html);
+  await expect(page.locator('#media-missing-note')).toContainText('<img data-probe=2>');
   const res = await page.evaluate(() => ({
     probes: document.querySelectorAll('[data-probe]').length,
     src: document.getElementById('hyperplayer').getAttribute('src'),
