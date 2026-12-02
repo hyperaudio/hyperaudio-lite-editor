@@ -38,7 +38,7 @@ Paste an existing transcript and align it to the media to recover word‑level t
 
 ### Your work lives in a project library
 
-Every transcript is a project: edits autosave continuously, recent projects sit one click away in the sidebar, and each can be renamed, starred, duplicated, exported or deleted from its row menu.
+Every transcript is a project: edits autosave continuously, recent projects sit one click away in the sidebar, and each can be renamed, starred, duplicated, exported or deleted from its row menu. Each project exports as a single .hyperaudio file, described in [The .hyperaudio file format](docs/hyperaudio-format.md).
 
 <img alt="The project library in the sidebar" src="docs/images/project-library.png" width="300">
 
