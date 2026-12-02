@@ -3,7 +3,7 @@
  * .hyperaudio PROJECT SAVE — format, container, OPFS working copy, UI
  * ============================================================================
  *
- * @version 1.3.57 — last changed in release 1.3.57
+ * @version 1.3.59 — last changed in release 1.3.59
  *
  * Implements the .hyperaudio format v1.2 (normative spec:
  * docs/hyperaudio-format.md — originated in issue #403). 1.1 added media.kind
@@ -4561,9 +4561,17 @@
         scheduleAutosave();
       }
     });
-    // the strike-through toolbar mutates word styles without emitting input
-    const strikeBtn = document.querySelector('#strikethrough');
-    if (strikeBtn !== null) strikeBtn.addEventListener('click', scheduleAutosave);
+    // A strike changes word styles without an input event, so autosave follows
+    // the strike itself, whichever way it was made: the toolbar button, the
+    // selection bar or ⌘⇧X (#881). The button stands in only without the gateway.
+    if (window.transcriptGateway && typeof window.transcriptGateway.onAfterMutate === 'function') {
+      window.transcriptGateway.onAfterMutate((transaction) => {
+        if (transaction.origin === 'strike' && transaction.error === null) scheduleAutosave();
+      });
+    } else {
+      const strikeBtn = document.querySelector('#strikethrough');
+      if (strikeBtn !== null) strikeBtn.addEventListener('click', scheduleAutosave);
+    }
     document.addEventListener('hyperaudioGenerateCaptionsFromTranscript', () => {
       // the engine-driven caption pass during project birth is part of the
       // committed v0, not an edit — see birthInProgress
