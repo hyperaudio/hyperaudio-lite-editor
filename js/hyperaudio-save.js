@@ -1554,8 +1554,9 @@
         }
         const view = options.view || {};
         const speakersToggle = document.querySelector('#show-speakers');
-        if (speakersToggle !== null && typeof view.showSpeakers === 'boolean'
-            && speakersToggle.checked !== view.showSpeakers) {
+        // applied even when the toggle is already right: the names were
+        // just drawn, and with Speakers off they must be hidden (#883)
+        if (speakersToggle !== null && typeof view.showSpeakers === 'boolean') {
           speakersToggle.checked = view.showSpeakers;
           speakersToggle.dispatchEvent(new Event('change'));
         }

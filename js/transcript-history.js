@@ -513,6 +513,10 @@
           ? (materialize(nextPosition) || root.innerHTML) : operation.html;
         savedSelection = direction < 0 ? operation.beforeSelection : operation.selection;
       }
+      // the copies keep no speaker display, so Speakers off hides them again (#883)
+      if (typeof window.hyperaudioApplySpeakersVisibility === 'function') {
+        window.hyperaudioApplySpeakersVisibility(root);
+      }
       if (options && options.focus) root.focus({ preventScroll: true });
       restoreSelection(selectionRoot, savedSelection, false);
       root.dispatchEvent(new InputEvent('input', {
