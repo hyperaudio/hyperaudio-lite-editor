@@ -943,7 +943,27 @@
     }
   }
 
+  // Speaker names follow the Speakers toggle (#883). Called by the toggle, on
+  // every transcript (re)load through hyperaudio() below, and after undo and
+  // redo, so a transcript drawn while Speakers is off has its names hidden.
+  // Showing clears only the display: the style also holds a strike.
+  function applySpeakersVisibility(root) {
+    const toggle = document.querySelector('#show-speakers');
+    const scope = root || document.querySelector('#hypertranscript');
+    if (toggle === null || scope === null) return;
+    scope.querySelectorAll('.speaker').forEach((speaker) => {
+      if (toggle.checked === true) {
+        speaker.style.display = '';
+        if (speaker.getAttribute('style') === '') speaker.removeAttribute('style');
+      } else {
+        speaker.style.display = 'none';
+      }
+    });
+  }
+  window.hyperaudioApplySpeakersVisibility = applySpeakersVisibility;
+
   function hyperaudio() {
+    applySpeakersVisibility();
     // Leave a small gap below the navbar when autoscrolling the active paragraph
     // (passed natively as scrollOffset to the 2.5.x options-object constructor).
     // Clears the corner buttons' band (#480) while staying under the
@@ -1705,18 +1725,8 @@
 
     let showSpeakers = document.querySelector('#show-speakers');
 
-    showSpeakers.addEventListener('change', function(e) {
-      let speakers = document.querySelectorAll('.speaker');
-      if (showSpeakers.checked === true) {
-        speakers.forEach((speaker) => {
-          //speaker.style.display = "inline";
-          speaker.removeAttribute("style");
-        });
-      } else {
-        speakers.forEach((speaker) => {
-          speaker.style.display = "none";
-        });
-      }
+    showSpeakers.addEventListener('change', function () {
+      applySpeakersVisibility();
     });
   }
 
