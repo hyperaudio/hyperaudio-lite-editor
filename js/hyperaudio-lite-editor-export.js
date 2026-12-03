@@ -1,7 +1,7 @@
 /**
  * hyperaudio-lite-editor-export.js
  * (C) The Hyperaudio Project
- * @version 1.3.58 — last changed in release 1.3.58
+ * @version 1.3.59 — last changed in release 1.3.59
  * @license AGPL-3.0-only
  *
  * Export/import custom elements: transcript downloads and the Deepgram JSON,
@@ -55,8 +55,13 @@ class ExportJson extends HTMLElement {
     super();
   }
 
+  // The Captions view takes the transcript off the page and keeps a copy for
+  // the way back, which is what is read there (#884)
   exportJson() {
-    downloadJson(htmlToJson(document.getElementById('hypertranscript')));
+    const root = typeof window.currentTranscriptRoot === 'function'
+      ? window.currentTranscriptRoot() : document.getElementById('hypertranscript');
+    if (root === null) return;
+    downloadJson(htmlToJson(root));
   }
 
   connectedCallback() {
@@ -128,11 +133,15 @@ class ImportJson extends HTMLElement {
           rejectImport('“' + file.name + '” is not a Hyperaudio JSON transcript.');
           return;
         }
-        // transform json object in html
-        let hypertranscript = document.getElementById('hypertranscript');
+        // The new transcript is written into the Transcript view, which the
+        // Captions view takes off the page (#884). The switch waits until the
+        // file has passed, so a refused file leaves the view as it was.
+        const backToTranscript = document.getElementById('transcript-editor-btn');
+        if (backToTranscript !== null) backToTranscript.click();
+        const hypertranscript = document.getElementById('hypertranscript');
 
         if (hypertranscript === null) {
-          alert("Currently you can only import JSON from the Transcript View.");
+          rejectImport('The transcript could not be replaced.');
         } else {
           if (typeof window.clearPendingTranscription === 'function') window.clearPendingTranscription();
           hypertranscript.innerHTML = jsonToHtml(jsonData);
@@ -152,9 +161,7 @@ class ImportJson extends HTMLElement {
           document.dispatchEvent(new CustomEvent('hyperaudioInit'));
         }
       });
-      if (hypertranscript !== null) {
-        reader.readAsText(file);
-      }
+      reader.readAsText(file);
     });
     fileInput.click();
   }
