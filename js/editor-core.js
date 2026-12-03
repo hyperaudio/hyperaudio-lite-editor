@@ -193,7 +193,14 @@
   // (The #captionsource-alert wiring lived here until #506 — the divergence
   // warning now rides the shared dialog chassis, raised from editor-main.)
 
-  let editableDiv = document.querySelector('#hypertranscript');
+  // The listeners below are on the document, for events from inside the
+  // transcript (#882): the Captions view copies the transcript and going back
+  // puts the copy on the page, and a copy has no listeners of its own.
+  // A text node can be the target too, so its element is looked at.
+  const fromTranscript = (e) => {
+    const t = e.target && e.target.nodeType === 3 ? e.target.parentElement : e.target;
+    return t instanceof Element && t.closest('#hypertranscript') !== null;
+  };
 
   // The transcript is time-aligned speech, not a rich-text document: a word is a
   // <span data-m data-d> and the model carries no formatting. But #hypertranscript
@@ -222,13 +229,15 @@
   //    is not a general "no formatting can ever appear" guarantee; it closes the
   //    user-reachable routes. Markup that still gets in (legacy files, a paste
   //    per #487) is flattened by the writer on save.
-  editableDiv.addEventListener('keydown', function (e) {
+  document.addEventListener('keydown', function (e) {
+    if (!fromTranscript(e)) return;
     if ((e.metaKey || e.ctrlKey) && !e.altKey && /^[biu]$/i.test(e.key)) {
       e.preventDefault();
     }
   });
 
-  editableDiv.addEventListener('beforeinput', function (e) {
+  document.addEventListener('beforeinput', function (e) {
+    if (!fromTranscript(e)) return;
     if (typeof e.inputType === 'string' && e.inputType.startsWith('format')) {
       e.preventDefault();
     }
@@ -248,7 +257,8 @@
   // that literal string. It was guarding against insertHTML decoding a pasted
   // "&nbsp;" into a space, which insertText cannot do. normalizeTranscriptSpans
   // converts real nbsp characters on the next pass either way (#339).
-  editableDiv.addEventListener("paste", function(e) {
+  document.addEventListener("paste", function(e) {
+    if (!fromTranscript(e)) return;
     e.preventDefault();
     const text = e.clipboardData.getData("text/plain");
     document.execCommand("insertText", false, text);
