@@ -1260,7 +1260,10 @@
                 // set the cursor
                 const range = document.createRange();
                 const sel = window.getSelection();
-                range.setStartAfter(newSpan);
+                // just before the next word, so a word typed next stays its
+                // own word; at the end of a paragraph there is none (#418)
+                if (newSpan.nextElementSibling) range.setStartBefore(newSpan.nextElementSibling);
+                else range.setStartAfter(newSpan);
                 range.collapse(true);
                 sel.removeAllRanges();
                 sel.addRange(range);
