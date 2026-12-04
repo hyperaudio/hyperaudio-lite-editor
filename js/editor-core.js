@@ -31,7 +31,16 @@
     if (cost !== null) rows.push(["Estimated cost", cost]);
     const timing = formatUnreliableTiming(info.unreliableTiming);
     if (timing !== null) rows.push(["Timing", timing]);
-    container.innerHTML = rows.map(([label, value]) => `<p><strong>${label}:</strong> ${value}</p>`).join("");
+    // as text: a value can come from an imported file, such as the language
+    // in a Deepgram JSON file, and is never markup
+    container.textContent = "";
+    rows.forEach(([label, value]) => {
+      const p = document.createElement("p");
+      const strong = document.createElement("strong");
+      strong.textContent = `${label}:`;
+      p.append(strong, ` ${value}`);
+      container.appendChild(p);
+    });
   }
 
   // Where a transcript's word times cannot be right (squeezedRanges in
@@ -184,7 +193,14 @@
   // (The #captionsource-alert wiring lived here until #506 — the divergence
   // warning now rides the shared dialog chassis, raised from editor-main.)
 
-  let editableDiv = document.querySelector('#hypertranscript');
+  // The listeners below are on the document, for events from inside the
+  // transcript (#882): the Captions view copies the transcript and going back
+  // puts the copy on the page, and a copy has no listeners of its own.
+  // A text node can be the target too, so its element is looked at.
+  const fromTranscript = (e) => {
+    const t = e.target && e.target.nodeType === 3 ? e.target.parentElement : e.target;
+    return t instanceof Element && t.closest('#hypertranscript') !== null;
+  };
 
   // The transcript is time-aligned speech, not a rich-text document: a word is a
   // <span data-m data-d> and the model carries no formatting. But #hypertranscript
@@ -213,13 +229,15 @@
   //    is not a general "no formatting can ever appear" guarantee; it closes the
   //    user-reachable routes. Markup that still gets in (legacy files, a paste
   //    per #487) is flattened by the writer on save.
-  editableDiv.addEventListener('keydown', function (e) {
+  document.addEventListener('keydown', function (e) {
+    if (!fromTranscript(e)) return;
     if ((e.metaKey || e.ctrlKey) && !e.altKey && /^[biu]$/i.test(e.key)) {
       e.preventDefault();
     }
   });
 
-  editableDiv.addEventListener('beforeinput', function (e) {
+  document.addEventListener('beforeinput', function (e) {
+    if (!fromTranscript(e)) return;
     if (typeof e.inputType === 'string' && e.inputType.startsWith('format')) {
       e.preventDefault();
     }
@@ -239,7 +257,8 @@
   // that literal string. It was guarding against insertHTML decoding a pasted
   // "&nbsp;" into a space, which insertText cannot do. normalizeTranscriptSpans
   // converts real nbsp characters on the next pass either way (#339).
-  editableDiv.addEventListener("paste", function(e) {
+  document.addEventListener("paste", function(e) {
+    if (!fromTranscript(e)) return;
     e.preventDefault();
     const text = e.clipboardData.getData("text/plain");
     document.execCommand("insertText", false, text);
@@ -360,10 +379,15 @@
         const inner = typeof serializeTranscriptHtml === 'function'
           ? serializeTranscriptHtml(document.querySelector('#hypertranscript'))
           : getTranscriptData();
+        // The media and captions references sit inside src="…" in the page, so
+        // they are escaped there: an address kept as typed (or an HLS address)
+        // could otherwise carry a quote that ends the attribute
+        const attr = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         let html = hyperaudioTemplate
           .replace('{hypertranscript}', () => inner)
-          .replace('{sourcemedia}', () => mediaSrc)
-          .replace('{sourcevtt}', () => (vtt !== '' ? vttName : ''));
+          .replace('{sourcemedia}', () => attr(mediaSrc))
+          .replace('{sourcevtt}', () => (vtt !== '' ? attr(vttName) : ''));
         if (vtt === '') html = html.replace(/<track[^>]*>/i, '');
         // the project's title in the tab, the unfurl and on the page (#563) —
         // the same filler the media-export route uses, so both agree
@@ -919,7 +943,27 @@
     }
   }
 
+  // Speaker names follow the Speakers toggle (#883). Called by the toggle, on
+  // every transcript (re)load through hyperaudio() below, and after undo and
+  // redo, so a transcript drawn while Speakers is off has its names hidden.
+  // Showing clears only the display: the style also holds a strike.
+  function applySpeakersVisibility(root) {
+    const toggle = document.querySelector('#show-speakers');
+    const scope = root || document.querySelector('#hypertranscript');
+    if (toggle === null || scope === null) return;
+    scope.querySelectorAll('.speaker').forEach((speaker) => {
+      if (toggle.checked === true) {
+        speaker.style.display = '';
+        if (speaker.getAttribute('style') === '') speaker.removeAttribute('style');
+      } else {
+        speaker.style.display = 'none';
+      }
+    });
+  }
+  window.hyperaudioApplySpeakersVisibility = applySpeakersVisibility;
+
   function hyperaudio() {
+    applySpeakersVisibility();
     // Leave a small gap below the navbar when autoscrolling the active paragraph
     // (passed natively as scrollOffset to the 2.5.x options-object constructor).
     // Clears the corner buttons' band (#480) while staying under the
@@ -1220,7 +1264,21 @@
                 span.setAttribute("data-m",walker.currentNode.parentNode.getAttribute("data-m"));
                 walker.currentNode.parentNode.before(span);
               } else {
-                let nextStart = walker.currentNode.parentNode.nextElementSibling.getAttribute("data-m");
+                // The label is timed to the speech it introduces: the next
+                // word. At the end of a paragraph that word is in the next
+                // paragraph, and at the end of the transcript there is none,
+                // so the label takes the end of the word it was typed after
+                // (#418). Without this the label was removed and then lost.
+                const parentSpan = walker.currentNode.parentNode;
+                let nextEl = parentSpan.nextElementSibling;
+                if (!nextEl || !nextEl.hasAttribute("data-m")) {
+                  const allSpans = Array.from(rootnode.querySelectorAll("span[data-m]"));
+                  nextEl = allSpans[allSpans.indexOf(parentSpan) + 1] || null;
+                }
+                const nextStart = nextEl
+                  ? nextEl.getAttribute("data-m")
+                  : String((parseInt(parentSpan.getAttribute("data-m"), 10) || 0)
+                    + (parseInt(parentSpan.getAttribute("data-d"), 10) || 0));
                 span.setAttribute("data-m",nextStart);
                 let newSpan = document.createElement("span");
                 newSpan.setAttribute("data-m",nextStart);
@@ -1232,7 +1290,10 @@
                 // set the cursor
                 const range = document.createRange();
                 const sel = window.getSelection();
-                range.setStartBefore(newSpan.nextElementSibling);
+                // just before the next word, so a word typed next stays its
+                // own word; at the end of a paragraph there is none (#418)
+                if (newSpan.nextElementSibling) range.setStartBefore(newSpan.nextElementSibling);
+                else range.setStartAfter(newSpan);
                 range.collapse(true);
                 sel.removeAllRanges();
                 sel.addRange(range);
@@ -1607,81 +1668,75 @@
 
     sanitisationCheck();
 
-    const videoElement = document.querySelector("#hyperplayer");
-    let sidebarOpen = true;
-
-    document.querySelector('#sidebar-toggle').addEventListener('click', (e) => {
-
-      if (sidebarOpen === true) {
-        document.querySelector('.holder').style.left = 0;
-        document.querySelector('.main-panel').style.left = 0;
-        document.querySelector('.transcript-holder').style.left = '16px';
-        // slide the side panel off-screen too — otherwise it lingers
-        // underneath and the video peeks through the 8px gap above the
-        // floating transcript card (#375)
-        document.querySelector('.side-panel').style.left = '-400px';
-        document.querySelector('#sidebar-close-icon').style.display = "none";
-        document.querySelector('#sidebar-open-icon').style.display = "block";
-        sidebarOpen = false;
-      } else {
-        document.querySelector('.holder').style.left = "400px";
-        document.querySelector('.main-panel').style.left = "400px";
-        document.querySelector('.transcript-holder').style.left = "400px";
-        document.querySelector('.side-panel').style.left = '0px';
-        document.querySelector('#sidebar-close-icon').style.display = "block";
-        document.querySelector('#sidebar-open-icon').style.display = "none";
-        sidebarOpen = true;
-      }
-
-      document.querySelector('#sidebar-toggle').setAttribute('aria-pressed', String(sidebarOpen));
-      // lets the CSS align the navbar's leading edge with the transcript card,
-      // whose left gutter differs between the open and collapsed layouts
-      document.body.classList.toggle('sidebar-collapsed', sidebarOpen === false);
-
-      if(
-        document.pictureInPictureEnabled &&
-        !videoElement.disablePictureInPicture) {
-        try {
-          if (sidebarOpen === false) {
-            videoElement.requestPictureInPicture();
-          } else {
-            document.exitPictureInPicture();
-          }
-        } catch(err) {
-            console.error(err);
-        }
-      }
-    });
-
-    // On small screens the same button opens the Recents drawer instead
-    // (responsive.js intercepts the click), so when the layout returns to
-    // desktop restore aria-pressed to the desktop sidebar state.
-    window.matchMedia('(max-width: 948px)').addEventListener('change', (ev) => {
-      if (!ev.matches) {
-        document.querySelector('#sidebar-toggle').setAttribute('aria-pressed', String(sidebarOpen));
-      }
-    });
-
     let showSpeakers = document.querySelector('#show-speakers');
 
-    showSpeakers.addEventListener('change', function(e) {
-      let speakers = document.querySelectorAll('.speaker');
-      if (showSpeakers.checked === true) {
-        speakers.forEach((speaker) => {
-          //speaker.style.display = "inline";
-          speaker.removeAttribute("style");
-        });
-      } else {
-        speakers.forEach((speaker) => {
-          speaker.style.display = "none";
-        });
-      }
+    showSpeakers.addEventListener('change', function () {
+      applySpeakersVisibility();
     });
   }
 
   // (Removed the old ≤480px hack that cloned #hyperplayer into .transcript-holder
   // and deleted the original — the responsive layout (#349) now keeps the player
   // in its pinned pane, so moving it into the transcript broke both.)
+
+  // The sidebar button, bound once. It was bound inside hyperaudio(), which
+  // runs on every transcript load, so each load added a copy with its own
+  // idea of whether the sidebar was open, and with the sidebar closed one
+  // copy opened it and another closed it again in the same click.
+  const videoElement = document.querySelector("#hyperplayer");
+  let sidebarOpen = true;
+
+  document.querySelector('#sidebar-toggle').addEventListener('click', (e) => {
+
+    if (sidebarOpen === true) {
+      document.querySelector('.holder').style.left = 0;
+      document.querySelector('.main-panel').style.left = 0;
+      document.querySelector('.transcript-holder').style.left = '16px';
+      // slide the side panel off-screen too — otherwise it lingers
+      // underneath and the video peeks through the 8px gap above the
+      // floating transcript card (#375)
+      document.querySelector('.side-panel').style.left = '-400px';
+      document.querySelector('#sidebar-close-icon').style.display = "none";
+      document.querySelector('#sidebar-open-icon').style.display = "block";
+      sidebarOpen = false;
+    } else {
+      document.querySelector('.holder').style.left = "400px";
+      document.querySelector('.main-panel').style.left = "400px";
+      document.querySelector('.transcript-holder').style.left = "400px";
+      document.querySelector('.side-panel').style.left = '0px';
+      document.querySelector('#sidebar-close-icon').style.display = "block";
+      document.querySelector('#sidebar-open-icon').style.display = "none";
+      sidebarOpen = true;
+    }
+
+    document.querySelector('#sidebar-toggle').setAttribute('aria-pressed', String(sidebarOpen));
+    // lets the CSS align the navbar's leading edge with the transcript card,
+    // whose left gutter differs between the open and collapsed layouts
+    document.body.classList.toggle('sidebar-collapsed', sidebarOpen === false);
+
+    if(
+      document.pictureInPictureEnabled &&
+      !videoElement.disablePictureInPicture) {
+      try {
+        if (sidebarOpen === false) {
+          videoElement.requestPictureInPicture();
+        } else {
+          document.exitPictureInPicture();
+        }
+      } catch(err) {
+          console.error(err);
+      }
+    }
+  });
+
+  // On small screens the same button opens the Recents drawer instead
+  // (responsive.js intercepts the click), so when the layout returns to
+  // desktop restore aria-pressed to the desktop sidebar state.
+  window.matchMedia('(max-width: 948px)').addEventListener('change', (ev) => {
+    if (!ev.matches) {
+      document.querySelector('#sidebar-toggle').setAttribute('aria-pressed', String(sidebarOpen));
+    }
+  });
 
   hyperaudio();
 

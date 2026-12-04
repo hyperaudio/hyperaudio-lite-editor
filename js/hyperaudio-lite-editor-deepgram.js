@@ -1,7 +1,7 @@
 /**
  * hyperaudio-lite-editor-deepgram.js
  * (C) The Hyperaudio Project
- * @version 1.3.56 — last changed in release 1.3.56
+ * @version 1.3.59 — last changed in release 1.3.59
  * @license AGPL-3.0-only
  */
 
@@ -480,12 +480,14 @@ function parseData(json) {
   const background = typeof window.hyperaudioTranscriptionInBackground === 'function' && window.hyperaudioTranscriptionInBackground();
 
   if (!background) {
+    // as text, as the project restores them: they can come from an imported
+    // Deepgram JSON file, and are never markup
     if (document.querySelector("#summary") !== null) {
-      document.querySelector("#summary").innerHTML = summary;
+      document.querySelector("#summary").textContent = summary;
     }
 
     if (document.querySelector("#topics") !== null) {
-      document.querySelector("#topics").innerHTML = topics.join(", ");
+      document.querySelector("#topics").textContent = topics.join(", ");
     }
 
     language = getLanguageCode(converted.language);

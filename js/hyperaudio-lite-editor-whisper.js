@@ -1,7 +1,7 @@
 /**
  * hyperaudio-lite-editor-whisper.js
  * (C) The Hyperaudio Project
- * @version 1.3.56 — last changed in release 1.3.56
+ * @version 1.3.59 — last changed in release 1.3.59
  * @license AGPL-3.0-only
  */
 
@@ -369,7 +369,11 @@ function loadWhisperClient(modal, workerBaseUrl) {
     }
     console.error("Whisper error: " + message);
     const advice = adviceFor(stage, message);
-    const detail = message ? '<br/><span style="font-size:80%; opacity:0.7">'+String(message).slice(0, 200)+'</span>' : '';
+    // the error's own words, as text: a message can carry text from a file or
+    // a playlist, and is never markup
+    const detailText = String(message).slice(0, 200)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const detail = message ? '<br/><span style="font-size:80%; opacity:0.7">'+detailText+'</span>' : '';
     showTranscriptNotice(
       '<div class="vertically-centre"><img src="'+errorSvg+'" width="50" alt="error" style="margin: auto; display: block;"><br/><center>Sorry.<br/>Transcription failed.'+(advice ? '<br/>' + advice : '')+detail+'</center></div>');
   }

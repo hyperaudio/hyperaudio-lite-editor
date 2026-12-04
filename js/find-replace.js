@@ -1,7 +1,7 @@
 /**
  * find-replace.js
  * (C) The Hyperaudio Project
- * @version 1.3.44 — last changed in release 1.3.44
+ * @version 1.3.59 — last changed in release 1.3.59
  * @license AGPL-3.0-only
  *
  * Find & replace for the transcript (#25). "Find" reuses the vendored
@@ -331,9 +331,12 @@
     renderActive();
   };
 
-  const transcriptEl = document.getElementById('hypertranscript');
-  if (transcriptEl !== null) {
-    transcriptEl.addEventListener('input', () => {
+  // on the document, so it follows whichever copy of the transcript is on
+  // the page: the Captions view puts a copy back on return (#882)
+  {
+    document.addEventListener('input', (event) => {
+      const t = event.target && event.target.nodeType === 3 ? event.target.parentElement : event.target;
+      if (!(t instanceof Element) || t.closest('#hypertranscript') === null) return;
       if (!isOpen() || selfEdit || searchBox.value === '') return;
       clearTimeout(editTimer);
       editTimer = setTimeout(() => {
