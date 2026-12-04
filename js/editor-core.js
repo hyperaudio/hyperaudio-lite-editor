@@ -1668,61 +1668,6 @@
 
     sanitisationCheck();
 
-    const videoElement = document.querySelector("#hyperplayer");
-    let sidebarOpen = true;
-
-    document.querySelector('#sidebar-toggle').addEventListener('click', (e) => {
-
-      if (sidebarOpen === true) {
-        document.querySelector('.holder').style.left = 0;
-        document.querySelector('.main-panel').style.left = 0;
-        document.querySelector('.transcript-holder').style.left = '16px';
-        // slide the side panel off-screen too — otherwise it lingers
-        // underneath and the video peeks through the 8px gap above the
-        // floating transcript card (#375)
-        document.querySelector('.side-panel').style.left = '-400px';
-        document.querySelector('#sidebar-close-icon').style.display = "none";
-        document.querySelector('#sidebar-open-icon').style.display = "block";
-        sidebarOpen = false;
-      } else {
-        document.querySelector('.holder').style.left = "400px";
-        document.querySelector('.main-panel').style.left = "400px";
-        document.querySelector('.transcript-holder').style.left = "400px";
-        document.querySelector('.side-panel').style.left = '0px';
-        document.querySelector('#sidebar-close-icon').style.display = "block";
-        document.querySelector('#sidebar-open-icon').style.display = "none";
-        sidebarOpen = true;
-      }
-
-      document.querySelector('#sidebar-toggle').setAttribute('aria-pressed', String(sidebarOpen));
-      // lets the CSS align the navbar's leading edge with the transcript card,
-      // whose left gutter differs between the open and collapsed layouts
-      document.body.classList.toggle('sidebar-collapsed', sidebarOpen === false);
-
-      if(
-        document.pictureInPictureEnabled &&
-        !videoElement.disablePictureInPicture) {
-        try {
-          if (sidebarOpen === false) {
-            videoElement.requestPictureInPicture();
-          } else {
-            document.exitPictureInPicture();
-          }
-        } catch(err) {
-            console.error(err);
-        }
-      }
-    });
-
-    // On small screens the same button opens the Recents drawer instead
-    // (responsive.js intercepts the click), so when the layout returns to
-    // desktop restore aria-pressed to the desktop sidebar state.
-    window.matchMedia('(max-width: 948px)').addEventListener('change', (ev) => {
-      if (!ev.matches) {
-        document.querySelector('#sidebar-toggle').setAttribute('aria-pressed', String(sidebarOpen));
-      }
-    });
-
     let showSpeakers = document.querySelector('#show-speakers');
 
     showSpeakers.addEventListener('change', function () {
@@ -1733,6 +1678,65 @@
   // (Removed the old ≤480px hack that cloned #hyperplayer into .transcript-holder
   // and deleted the original — the responsive layout (#349) now keeps the player
   // in its pinned pane, so moving it into the transcript broke both.)
+
+  // The sidebar button, bound once. It was bound inside hyperaudio(), which
+  // runs on every transcript load, so each load added a copy with its own
+  // idea of whether the sidebar was open, and with the sidebar closed one
+  // copy opened it and another closed it again in the same click.
+  const videoElement = document.querySelector("#hyperplayer");
+  let sidebarOpen = true;
+
+  document.querySelector('#sidebar-toggle').addEventListener('click', (e) => {
+
+    if (sidebarOpen === true) {
+      document.querySelector('.holder').style.left = 0;
+      document.querySelector('.main-panel').style.left = 0;
+      document.querySelector('.transcript-holder').style.left = '16px';
+      // slide the side panel off-screen too — otherwise it lingers
+      // underneath and the video peeks through the 8px gap above the
+      // floating transcript card (#375)
+      document.querySelector('.side-panel').style.left = '-400px';
+      document.querySelector('#sidebar-close-icon').style.display = "none";
+      document.querySelector('#sidebar-open-icon').style.display = "block";
+      sidebarOpen = false;
+    } else {
+      document.querySelector('.holder').style.left = "400px";
+      document.querySelector('.main-panel').style.left = "400px";
+      document.querySelector('.transcript-holder').style.left = "400px";
+      document.querySelector('.side-panel').style.left = '0px';
+      document.querySelector('#sidebar-close-icon').style.display = "block";
+      document.querySelector('#sidebar-open-icon').style.display = "none";
+      sidebarOpen = true;
+    }
+
+    document.querySelector('#sidebar-toggle').setAttribute('aria-pressed', String(sidebarOpen));
+    // lets the CSS align the navbar's leading edge with the transcript card,
+    // whose left gutter differs between the open and collapsed layouts
+    document.body.classList.toggle('sidebar-collapsed', sidebarOpen === false);
+
+    if(
+      document.pictureInPictureEnabled &&
+      !videoElement.disablePictureInPicture) {
+      try {
+        if (sidebarOpen === false) {
+          videoElement.requestPictureInPicture();
+        } else {
+          document.exitPictureInPicture();
+        }
+      } catch(err) {
+          console.error(err);
+      }
+    }
+  });
+
+  // On small screens the same button opens the Recents drawer instead
+  // (responsive.js intercepts the click), so when the layout returns to
+  // desktop restore aria-pressed to the desktop sidebar state.
+  window.matchMedia('(max-width: 948px)').addEventListener('change', (ev) => {
+    if (!ev.matches) {
+      document.querySelector('#sidebar-toggle').setAttribute('aria-pressed', String(sidebarOpen));
+    }
+  });
 
   hyperaudio();
 
