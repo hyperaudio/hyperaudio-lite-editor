@@ -2323,6 +2323,19 @@ html.ha-transcribing #upload-transcribe-btn {
   border-radius: 6px;
 }
 #captions-display .caption + .caption { margin-top: 6px; }
+
+/* daisyUI gives every .btn a pop animation when it appears. Each caption row
+   has four, so a long transcript started tens of thousands at once when the
+   Captions view opened, and WebKit spent seconds sorting them (#894). */
+#captions-display .caption .btn { animation: none; }
+
+/* Shown while a long transcript is built into caption rows (#894) */
+.captions-loading {
+  align-self: flex-start;
+  margin-top: 48px;
+  font-size: 1rem;
+  opacity: 0.7;
+}
 /* the cue that is playing */
 #captions-display .caption.caption-current {
   background: oklch(var(--p) / 0.07);

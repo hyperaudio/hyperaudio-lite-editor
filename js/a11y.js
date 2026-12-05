@@ -1,7 +1,7 @@
 /**
  * a11y.js
  * (C) The Hyperaudio Project
- * @version 1.3.44 — last changed in release 1.3.44
+ * @version 1.3.60 — last changed in release 1.3.60
  * @license AGPL-3.0-only
  *
  * Keyboard operability for the DaisyUI modal pattern (#402).
@@ -27,11 +27,26 @@
     return target !== null && target.classList.contains('modal-toggle');
   };
 
+  const wireLabel = (label) => {
+    if (label.hasAttribute('data-a11y-wired') || !targetsModalToggle(label)) return;
+    label.dataset.a11yWired = '1';
+    if (!label.hasAttribute('tabindex')) label.setAttribute('tabindex', '0');
+  };
+
   const wire = (root) => {
-    root.querySelectorAll('label[for]:not([data-a11y-wired])').forEach((label) => {
-      if (!targetsModalToggle(label)) return;
-      label.dataset.a11yWired = '1';
-      if (!label.hasAttribute('tabindex')) label.setAttribute('tabindex', '0');
+    if (root instanceof Element && root.matches('label[for]')) wireLabel(root);
+    root.querySelectorAll('label[for]:not([data-a11y-wired])').forEach(wireLabel);
+  };
+
+  // A toggle that arrives after its labels: wire the labels already on the
+  // page that point at it.
+  const wireLabelsFor = (root) => {
+    const toggles = root.matches('input.modal-toggle') ? [root] : root.querySelectorAll('input.modal-toggle');
+    toggles.forEach((toggle) => {
+      if (toggle.id === '') return;
+      document.querySelectorAll('label[for]:not([data-a11y-wired])').forEach((label) => {
+        if (label.getAttribute('for') === toggle.id) wireLabel(label);
+      });
     });
   };
 
@@ -50,7 +65,13 @@
     new MutationObserver((mutations) => {
       for (const m of mutations) {
         for (const node of m.addedNodes) {
-          if (node.nodeType === Node.ELEMENT_NODE) wire(node.parentNode || node);
+          // Only what was added (#894). Wiring its parent searched the whole
+          // of #captions-display again for every caption row added, so a long
+          // transcript took tens of seconds to open in the Captions view.
+          if (node.nodeType === Node.ELEMENT_NODE) {
+            wire(node);
+            wireLabelsFor(node);
+          }
         }
       }
     }).observe(document.body, { childList: true, subtree: true });
