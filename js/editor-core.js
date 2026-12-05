@@ -476,6 +476,27 @@
     let holder = document.querySelector('.transcript-holder');
     transcriptCache = holder.cloneNode(true);
     captionMode = true;
+    reflectViewSwitch();
+    // A long transcript takes a few seconds to build into caption rows, with
+    // the page frozen until it's done (#894). Say so first, and build once
+    // the message has been drawn. A short one is built straight away.
+    const pending = ++captionBuildToken;
+    if (transcriptCache.querySelectorAll('[data-m]').length < CAPTION_BUILD_DEFER_WORDS) {
+      buildCaptionsView();
+      return;
+    }
+    holder.innerHTML = '<p class="captions-loading" role="status">Loading captions…</p>';
+    requestAnimationFrame(() => setTimeout(() => {
+      // Left again, or opened again, before the build started
+      if (pending !== captionBuildToken || captionMode !== true) return;
+      buildCaptionsView();
+    }, 0));
+  });
+
+  let captionBuildToken = 0;
+  const CAPTION_BUILD_DEFER_WORDS = 5000;
+
+  function buildCaptionsView() {
     // Captions that follow the transcript are rebuilt from it, so the view
     // shows its latest edits. Imported or hand-edited captions are only drawn
     // from their saved rows (#873): a rebuild here also wrote the player's
@@ -486,7 +507,6 @@
     } else {
       hyperaudioGenerateCaptionsFromTranscript();
     }
-    reflectViewSwitch();
     // The divergence warning (#506), raised where it's relevant: entering the
     // caption editor while the captions are curated. It rides the shared
     // dialog chassis — the old absolute-positioned alert silently ate clicks
@@ -508,7 +528,7 @@
         if (result === false) localStorage.setItem('noCaptionAlert', 'true');
       });
     }
-  });
+  }
 
   transcriptViewBtn.addEventListener('click', () => {
     if (captionMode !== true) return;
