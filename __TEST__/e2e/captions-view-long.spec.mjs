@@ -3,6 +3,9 @@
 // button in every row started daisyUI's pop animation. A long transcript now
 // shows "Loading captions…" while its rows are built. A short one is built
 // straight away, as before.
+// #895 — A long list of rows is added to the page a batch at a time. Until
+// the last is in, the rows can't be edited and nothing reads the captions
+// from them.
 import { test, expect, webkit } from '@playwright/test';
 
 async function open(page) {
@@ -41,15 +44,28 @@ function clickCaptions(page) {
   });
 }
 
+// Waits until every row is on the page
+async function allRows(page) {
+  await page.waitForSelector('#captions-display .caption');
+  await expect.poll(() => page.evaluate(() => window.captionRowsArriving()), { timeout: 30000 }).toBe(false);
+  return page.locator('#captions-display .caption').count();
+}
+
+// The rows' text, from the page
+function rowText(page) {
+  return page.evaluate(() => Array.from(document.querySelectorAll('#captions-display .caption'))
+    .map((r) => [r.querySelector('.start').value, r.querySelector('.end').value, r.querySelector('textarea.lines').value].join('|')));
+}
+
 test.beforeEach(async ({ page }) => { await open(page); });
 
 test('a long transcript says it is loading, then shows its rows', async ({ page }) => {
   await longTranscript(page, 8000);
   const now = await clickCaptions(page);
   expect(now).toEqual({ loading: 'Loading captions…', rows: 0, pressed: 'true' });
-  await page.waitForSelector('#captions-display .caption');
+  expect(await allRows(page)).toBeGreaterThan(300);
   await expect(page.locator('.captions-loading')).toHaveCount(0);
-  expect(await page.locator('#captions-display .caption').count()).toBeGreaterThan(100);
+  await expect(page.locator('#captions-display')).not.toHaveAttribute('aria-busy', 'true');
   const regenerate = page.locator('#regenerate-float-btn');
   await expect(regenerate).toHaveAttribute('tabindex', '0');
   await expect(regenerate).toHaveAttribute('data-a11y-wired', '1');
@@ -71,7 +87,92 @@ test('going back before the rows are built keeps the transcript', async ({ page 
   await expect(page.locator('#transcript-editor-btn')).toHaveAttribute('aria-pressed', 'true');
   // and the view still opens afterwards
   await page.click('#caption-editor-btn');
+  expect(await allRows(page)).toBeGreaterThan(300);
+});
+
+test('rows arrive in batches, and cannot be edited or read until they are all in', async ({ page }) => {
+  await longTranscript(page, 8000);
+  // checked in the page as soon as the first rows are in, before the next batch
+  const during = await page.evaluate(() => new Promise((resolve) => {
+    const holder = document.querySelector('.transcript-holder');
+    const watch = new MutationObserver(() => {
+      const rows = document.querySelectorAll('#captions-display .caption');
+      if (rows.length === 0) return;
+      watch.disconnect();
+      const area = rows[0].querySelector('textarea.lines');
+      const typing = new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: 'x' });
+      area.dispatchEvent(typing);
+      const href = document.getElementById('download-vtt').getAttribute('href');
+      generateCaptionsFromCaptionEditor();
+      resolve({
+        arriving: window.captionRowsArriving(),
+        busy: document.getElementById('captions-display').getAttribute('aria-busy'),
+        rows: rows.length,
+        typingRefused: typing.defaultPrevented,
+        linksUntouched: document.getElementById('download-vtt').getAttribute('href') === href,
+        speakers: window.captionSpeakerList().length,
+      });
+    });
+    watch.observe(holder, { childList: true, subtree: true });
+    document.getElementById('caption-editor-btn').click();
+  }));
+  const total = await allRows(page);
+  expect(during.arriving).toBe(true);
+  expect(during.busy).toBe('true');
+  expect(during.rows).toBeLessThan(total);
+  expect(during.typingRefused).toBe(true);
+  expect(during.linksUntouched).toBe(true);
+  // the speaker list comes from the cache, which has every caption
+  expect(during.speakers).toBe(total);
+  // and once they're all in, the rows edit as before
+  const typed = await page.evaluate(() => {
+    const area = document.querySelector('#captions-display .caption textarea.lines');
+    const typing = new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: 'x' });
+    area.dispatchEvent(typing);
+    return typing.defaultPrevented;
+  });
+  expect(typed).toBe(false);
+});
+
+test('leaving while rows arrive keeps every caption for next time', async ({ page }) => {
+  await longTranscript(page, 8000);
+  await page.click('#caption-editor-btn');
+  const full = (await allRows(page), await rowText(page));
+  await page.click('#transcript-editor-btn');
+  await page.click('#caption-editor-btn');
   await page.waitForSelector('#captions-display .caption');
+  await page.click('#transcript-editor-btn');
+  await expect(page.locator('#captions-display')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(page.locator('#captions-display')).toHaveCount(0);
+  await page.click('#caption-editor-btn');
+  await allRows(page);
+  expect(await rowText(page)).toEqual(full);
+});
+
+test('hand-edited captions on a long transcript come back in batches, edit included', async ({ page }) => {
+  await longTranscript(page, 8000);
+  await page.click('#caption-editor-btn');
+  await allRows(page);
+  const area = page.locator('#captions-display .caption textarea.lines').first();
+  await area.fill('Zebra crossing');
+  await area.blur();
+  await expect.poll(() => page.evaluate(() => typeof captionCache === 'string' && captionCache.includes('Zebra crossing'))).toBe(true);
+  const edited = await rowText(page);
+  await page.click('#transcript-editor-btn');
+  await page.evaluate(() => localStorage.setItem('noCaptionAlert', 'true'));
+  const batched = await page.evaluate(() => new Promise((resolve) => {
+    const watch = new MutationObserver(() => {
+      if (document.querySelector('#captions-display .caption') === null) return;
+      watch.disconnect();
+      resolve(window.captionRowsArriving());
+    });
+    watch.observe(document.querySelector('.transcript-holder'), { childList: true, subtree: true });
+    document.getElementById('caption-editor-btn').click();
+  }));
+  expect(batched).toBe(true);
+  await allRows(page);
+  expect(await rowText(page)).toEqual(edited);
 });
 
 test('a short transcript is built straight away', async ({ page }) => {
@@ -114,7 +215,7 @@ test('WebKit: a long transcript says it is loading, then shows its rows', async 
     await longTranscript(page, 8000);
     const now = await clickCaptions(page);
     expect(now.loading).toBe('Loading captions…');
-    await page.waitForSelector('#captions-display .caption');
+    expect(await allRows(page)).toBeGreaterThan(300);
     await expect(page.locator('.captions-loading')).toHaveCount(0);
   } finally {
     await browser.close();

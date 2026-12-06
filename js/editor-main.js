@@ -2,6 +2,7 @@
     window.document.addEventListener('hyperaudioPopulateCaptionEditor', populateCaptionEditor, false);
 
     function restoreTranscript() {
+      cancelCaptionRows();
       document.querySelector('.transcript-holder').innerHTML = "";
       let hypertranscript = transcriptCache.querySelector("#hypertranscript");
       document.querySelector('.transcript-holder').appendChild(hypertranscript);
@@ -148,9 +149,44 @@
     // else that rewrites the rows.
     window.updateCaptionRates = updateCaptionRates;
 
+    // A long list of captions is added to the page a batch at a time (#895).
+    // All of them in one go froze the page for seconds while the browser
+    // styled thousands of rows. Every row is still built, and the cache taken
+    // from them, before the first is shown, so the cache is never partial.
+    // Until the last batch is in, the rows can be read and scrolled but not
+    // edited, and nothing reads or writes the captions from them.
+    const CAPTION_ROWS_AT_ONCE = 300;   // up to this many, all in one go
+    const CAPTION_ROWS_FIRST = 50;      // about a screenful, shown first
+    const CAPTION_ROWS_BATCH = 200;
+    let captionRowsBuild = 0;
+    let captionRowsArriving = false;
+    window.captionRowsArriving = () => captionRowsArriving;
+
+    // Stops a batched build that hasn't finished: leaving the Captions view,
+    // or a new build replacing it
+    function cancelCaptionRows() {
+      captionRowsBuild++;
+      captionRowsArriving = false;
+    }
+
+    // Edits to rows still arriving are refused rather than half-applied
+    ['beforeinput', 'paste', 'drop', 'click', 'keydown'].forEach((type) => {
+      document.addEventListener(type, (e) => {
+        if (captionRowsArriving !== true) return;
+        const row = e.target instanceof Element ? e.target.closest('#captions-display .caption') : null;
+        if (row === null) return;
+        if (type === 'keydown' && (e.key === 'Tab' || e.key === 'Shift')) return;
+        if (type === 'click' && e.target.closest('button, label, a') === null) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }, true);
+    });
+
     function populateCaptionEditor(data) {
 
       let holder = null;
+      cancelCaptionRows();
+      const build = captionRowsBuild;
 
       // only actually inject the caption HTML if we are in "captionMode"
       if (captionMode === true) {
@@ -161,10 +197,14 @@
       }
       
 
+      // The rows are built here, off the page, then moved into the holder
+      const staging = document.createElement('div');
+      staging.className = 'transcript-holder';
+
       // Icon only, with the words in a tooltip: the button sits over the
       // caption rows, and a label that wide covers them for no gain — the
       // confirmation modal it opens says what it does in full.
-      holder.innerHTML = '<div class="modal-action"><label id="regenerate-float-btn" for="regenerate-captions-modal" class="btn btn-square btn-sm btn-outline btn-primary tooltip" data-tip="Regenerate captions from transcript" aria-label="Regenerate captions from transcript"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list-restart"><path d="M21 6H3"></path><path d="M7 12H3"></path><path d="M7 18H3"></path><path d="M12 18a5 5 0 0 0 9-3 4.5 4.5 0 0 0-4.5-4.5c-1.33 0-2.54.54-3.41 1.41L11 14"></path><path d="M11 10v4h4"></path></svg></label></div>';
+      staging.innerHTML = '<div class="modal-action"><label id="regenerate-float-btn" for="regenerate-captions-modal" class="btn btn-square btn-sm btn-outline btn-primary tooltip" data-tip="Regenerate captions from transcript" aria-label="Regenerate captions from transcript"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list-restart"><path d="M21 6H3"></path><path d="M7 12H3"></path><path d="M7 18H3"></path><path d="M12 18a5 5 0 0 0 9-3 4.5 4.5 0 0 0-4.5-4.5c-1.33 0-2.54.54-3.41 1.41L11 14"></path><path d="M11 10v4h4"></path></svg></label></div>';
 
       // The cache exists to preserve HAND-EDITED captions across view
       // switches. While captions are machine-synced from the transcript it
@@ -180,9 +220,7 @@
         // Set an id for the new div
         newDiv.id = 'captions-display';
 
-        // Append the new div to the existing div
-
-        holder.insertAdjacentElement('beforeEnd', newDiv);
+        staging.insertAdjacentElement('beforeEnd', newDiv);
 
         // Initialize the DOM parser
         let parser = new DOMParser();
@@ -218,18 +256,65 @@
             captionTempl.setAttribute('data-speaker2', cap.speaker2);
           }
 
-          holder.querySelector('#captions-display').insertAdjacentElement('beforeEnd', captionTempl);
+          newDiv.insertAdjacentElement('beforeEnd', captionTempl);
         });
 
-        captionCache = captureCaptions(holder);
+        captionCache = captureCaptions(staging);
 
       } else {
-        holder.innerHTML = captionCache;
+        staging.innerHTML = captionCache;
       }
 
-      const captionsDisplay = document.getElementById('captions-display');
+      const stagedDisplay = staging.querySelector('#captions-display');
+      const rows = stagedDisplay === null ? [] : Array.from(stagedDisplay.children);
+
+      // Off the page, or short enough to show in one go
+      if (captionMode !== true || rows.length <= CAPTION_ROWS_AT_ONCE) {
+        holder.replaceChildren(...staging.childNodes);
+        finishCaptionRows(holder, false);
+        return;
+      }
+
+      // Long: the holder gets everything but the rows, then the rows in batches
+      stagedDisplay.replaceChildren();
+      stagedDisplay.setAttribute('aria-busy', 'true');
+      holder.replaceChildren(...staging.childNodes);
+      const display = holder.querySelector('#captions-display');
+      captionRowsArriving = true;
+      let next = 0;
+      const addRows = (count) => {
+        display.append(...rows.slice(next, next + count));
+        next += count;
+      };
+      addRows(CAPTION_ROWS_FIRST);
+      updateCaptionRates();   // the first screenful shows its rates straight away
+      const scrollAtStart = holder.scrollTop;
+      const addBatch = () => {
+        // left, or replaced by a newer build, before this batch
+        if (build !== captionRowsBuild || !display.isConnected) {
+          if (build === captionRowsBuild) captionRowsArriving = false;
+          return;
+        }
+        addRows(CAPTION_ROWS_BATCH);
+        if (next < rows.length) {
+          requestAnimationFrame(() => setTimeout(addBatch, 0));
+          return;
+        }
+        captionRowsArriving = false;
+        display.removeAttribute('aria-busy');
+        // the playing caption is brought into view, unless the rows have been
+        // scrolled while they arrived
+        finishCaptionRows(holder, holder.scrollTop !== scrollAtStart);
+      };
+      requestAnimationFrame(() => setTimeout(addBatch, 0));
+    }
+
+    // What follows the rows being on the page, all of them
+    function finishCaptionRows(holder, keepScroll) {
+      const captionsDisplay = holder.querySelector('#captions-display');
       if (captionsDisplay !== null) {
         captionsDisplay.addEventListener('change', (e) => {
+          if (captionRowsArriving === true) return;
           captionCache = captureCaptions(holder);
           generateCaptionsFromCaptionEditor();
         });
@@ -239,7 +324,7 @@
       // a tab that does not own the project may look but not edit (#653)
       if (typeof window.hyperaudioApplyReadOnly === 'function') window.hyperaudioApplyReadOnly();
       // the rows' own behaviour (#773) measures and marks them from here
-      document.dispatchEvent(new CustomEvent('hyperaudioCaptionRowsBuilt'));
+      document.dispatchEvent(new CustomEvent('hyperaudioCaptionRowsBuilt', { detail: { keepScroll } }));
     }
 
     function captureCaptions(holder) {
@@ -750,6 +835,8 @@
     }
 
     function generateCaptionsFromCaptionEditor() {
+      // not from a part of the rows (#895)
+      if (captionRowsArriving === true) return;
 
       let vttCaptions = "WEBVTT\n\n";
       let srtCaptions = "";
@@ -791,7 +878,8 @@
     // time builds its rows in a detached holder). A caption with no recorded
     // speaker contributes an empty string, so its position is still held.
     function captionSpeakerList() {
-      let rows = document.querySelectorAll('#captions-display .caption');
+      // the cache while rows are still arriving (#895), which has them all
+      let rows = captionRowsArriving === true ? [] : document.querySelectorAll('#captions-display .caption');
       if (rows.length === 0 && typeof captionCache === 'string' && captionCache !== '') {
         try {
           rows = new DOMParser().parseFromString(captionCache, 'text/html')
