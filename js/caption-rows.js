@@ -1,7 +1,7 @@
 /**
  * caption-rows.js
  * (C) The Hyperaudio Project
- * @version 1.3.55 — last changed in release 1.3.55
+ * @version 1.3.60 — last changed in release 1.3.60
  * @license AGPL-3.0-only
  *
  * What a caption row does beyond being typed into (#773). The rows are built
@@ -203,7 +203,8 @@
 
   let current = null;
 
-  const follow = () => {
+  // keepScroll: mark the playing caption without scrolling to it
+  const follow = (keepScroll) => {
     const root = display();
     const p = player();
     if (root === null || p === null) return;
@@ -221,7 +222,7 @@
     if (found === null) return;
     found.classList.add('caption-current');
     // kept in view, unless the user is editing a row: then the view is theirs
-    if (!root.contains(document.activeElement)) found.scrollIntoView({ block: 'nearest' });
+    if (keepScroll !== true && !root.contains(document.activeElement)) found.scrollIntoView({ block: 'nearest' });
   };
 
   const attach = () => {
@@ -279,7 +280,7 @@
 
   // rows freshly built, or changed through the one door: mark the one that
   // is playing, and any pair that overlap
-  const built = () => { current = null; follow(); checkOverlaps(); };
+  const built = (e) => { current = null; follow(!!(e && e.detail && e.detail.keepScroll === true)); checkOverlaps(); };
   document.addEventListener('hyperaudioCaptionRowsBuilt', built);
   document.addEventListener('hyperaudioCaptionsEdited', () => { follow(); checkOverlaps(); });
 
