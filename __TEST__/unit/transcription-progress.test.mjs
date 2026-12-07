@@ -15,9 +15,10 @@ test('a single window shows a percentage, and it rises through both stages to 10
   // 300 s at 40x: 7.5 s expected for the encoder, which owns half the bar by default
   assert.equal(t.target(1000), 0);
   assert.equal(t.target(1000 + 3750), 25);
-  // a slow encoder counts up to its stage's end and holds there; it does not overshoot
-  assert.equal(t.target(1000 + 7500), 50);
-  assert.equal(t.target(1000 + 60000), 50);
+  // a slow encoder slows down near its stage's end, and never reaches it (#837)
+  assert.equal(t.target(1000 + 6000), 40);
+  assert.equal(t.target(1000 + 7500), 41);
+  assert.equal(t.target(1000 + 60000), 49);
   t.on({ stage: 'decode', frames: 3750, frame: 0, encoderMs: 7000 }, 9000);
   assert.equal(t.target(9000), 50);
   t.on({ stage: 'decode', frame: 1875 }, 12000);
@@ -70,8 +71,8 @@ test('an unknown device and missing facts are tolerated', () => {
 // slowly against the default guess and jumps to its step when the window
 // ends; from then on each window is paced by the one before, per second of
 // audio and with a 20% margin, so the short tail does not crawl and a window
-// a little slower than the last does not wait at the step.
-test('an engine whose window is one opaque call counts up slowly, holds at the step, and is then paced by the last window', () => {
+// a little slower than the last slows near the step instead of waiting there.
+test('an engine whose window is one opaque call counts up slowly, slows near the step, and is then paced by the last window', () => {
   const t = createProgressTracker({ device: 'webgpu' });
   t.on({ window: 0, windows: 3, stage: 'run', seconds: 300 }, 0);   // 75 s expected at the default 4x
   assert.equal(t.target(0), 0);
@@ -80,8 +81,8 @@ test('an engine whose window is one opaque call counts up slowly, holds at the s
   assert.equal(t.target(24000), 33);                                // ...so it jumps to the step
   t.on({ window: 1, windows: 3, stage: 'run', seconds: 300 }, 24000);
   assert.equal(t.target(24000 + 14400), 50);                        // paced by the 24 s just measured, plus the margin: 28.8 s
-  assert.equal(t.target(24000 + 24000), 61);
-  assert.equal(t.target(24000 + 40000), 66);                        // a slower window holds at the step
+  assert.equal(t.target(24000 + 24000), 60);                        // past 80% of the 28.8 s, slowing
+  assert.equal(t.target(24000 + 40000), 62);                        // a slower window still moves, short of the step
   t.on({ stage: 'done', runMs: 23500 }, 47500);
   t.on({ window: 2, windows: 3, stage: 'run', seconds: 18 }, 47500); // 1.7 s expected, not 24
   assert.equal(t.target(47500 + 846), 83);
@@ -135,4 +136,21 @@ test('what is shown counts up to a target that leapt, one point per tenth of a s
   const atEnd = t.percent(30600);
   assert.ok(atEnd < 100, `${atEnd}`);
   assert.equal(t.percent(30700), atEnd + 1);
+});
+
+// #837: on a two-window file the first window took longer than the guess,
+// and the count waited at 50% until it ended. It now keeps rising, ever
+// more slowly, and reaches 50 only when the window does.
+test('a window slower than expected keeps rising, slowly, and stays short of its step until it ends', () => {
+  const t = createProgressTracker({ device: 'webgpu' });
+  t.on({ window: 0, windows: 2, stage: 'run', seconds: 300 }, 0);   // 75 s expected at the default 4x
+  assert.equal(t.target(60000), 40);                                // 80% of the expected time, counted straight
+  const seen = [];
+  for (let s = 75; s <= 75 * 6; s += 15) seen.push(t.target(s * 1000));
+  for (let i = 1; i < seen.length; i++) assert.ok(seen[i] >= seen[i - 1]);
+  assert.ok(seen[seen.length - 1] > seen[0], `still rising: ${seen}`);
+  assert.ok(Math.max(...seen) < 50, `short of the step: ${seen}`);
+  assert.equal(t.target(1e9), 49);                                  // however long it takes
+  t.on({ stage: 'done', runMs: 450000 }, 450000);
+  assert.equal(t.target(450000), 50);
 });

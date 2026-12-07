@@ -2,10 +2,29 @@
     window.document.addEventListener('hyperaudioPopulateCaptionEditor', populateCaptionEditor, false);
 
     function restoreTranscript() {
+      cancelCaptionRows();
       document.querySelector('.transcript-holder').innerHTML = "";
       let hypertranscript = transcriptCache.querySelector("#hypertranscript");
       document.querySelector('.transcript-holder').appendChild(hypertranscript);
       hyperaudio();
+    }
+
+    // A caption's two lines live in one text box (#773): the first line, a
+    // newline, the second. Read and written here only, so the row's markup
+    // is one place to change. The rate, the merge and the VTT writer all go
+    // through these.
+    function captionLines(row) {
+      const area = row === null ? null : row.querySelector('textarea.lines');
+      if (area === null) return ['', ''];
+      const parts = String(area.value).split('\n');
+      return [parts[0] || '', parts.slice(1).join(' ').trim()];
+    }
+    function setCaptionLines(row, line1, line2) {
+      const area = row === null ? null : row.querySelector('textarea.lines');
+      if (area === null) return;
+      const second = String(line2 === undefined || line2 === null ? '' : line2).trim();
+      const first = String(line1 === undefined || line1 === null ? '' : line1);
+      area.value = second === '' ? first : first + '\n' + second;
     }
 
     /* ---- Reading rate per caption (#639) ------------------------------------
@@ -59,6 +78,16 @@
         + (m[4] === undefined ? 0 : Number(m[4].padEnd(3, '0')) / 1000);
     }
 
+    // seconds -> "00:01:13.520", the form the rows and the VTT use
+    function captionTimecode(value) {
+      const total = Math.max(0, Math.round(Number(value) * 1000)) / 1000;
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total - h * 3600 - m * 60;
+      const two = (n) => String(n).padStart(2, '0');
+      return `${two(h)}:${two(m)}:${s.toFixed(3).padStart(6, '0')}`;
+    }
+
     function updateCaptionRates() {
       const measure = captionRateMeasure();
       const other = measure === 'cps' ? 'words per minute' : 'characters per second';
@@ -79,10 +108,8 @@
         out.hidden = false;
         const startEl = caption.querySelector('.start');
         const endEl = caption.querySelector('.end');
-        const line1 = caption.querySelector('.line1');
-        const line2 = caption.querySelector('.line2');
         if (startEl === null || endEl === null) return;
-        const text = [line1 === null ? '' : line1.value, line2 === null ? '' : line2.value]
+        const text = captionLines(caption)
           .map((line) => String(line || '').trim()).filter((line) => line !== '').join(' ');
         const seconds = captionTimecodeSeconds(endEl.value) - captionTimecodeSeconds(startEl.value);
         // nothing to say about an empty caption, or about a duration that is
@@ -122,9 +149,44 @@
     // else that rewrites the rows.
     window.updateCaptionRates = updateCaptionRates;
 
+    // A long list of captions is added to the page a batch at a time (#895).
+    // All of them in one go froze the page for seconds while the browser
+    // styled thousands of rows. Every row is still built, and the cache taken
+    // from them, before the first is shown, so the cache is never partial.
+    // Until the last batch is in, the rows can be read and scrolled but not
+    // edited, and nothing reads or writes the captions from them.
+    const CAPTION_ROWS_AT_ONCE = 300;   // up to this many, all in one go
+    const CAPTION_ROWS_FIRST = 50;      // about a screenful, shown first
+    const CAPTION_ROWS_BATCH = 200;
+    let captionRowsBuild = 0;
+    let captionRowsArriving = false;
+    window.captionRowsArriving = () => captionRowsArriving;
+
+    // Stops a batched build that hasn't finished: leaving the Captions view,
+    // or a new build replacing it
+    function cancelCaptionRows() {
+      captionRowsBuild++;
+      captionRowsArriving = false;
+    }
+
+    // Edits to rows still arriving are refused rather than half-applied
+    ['beforeinput', 'paste', 'drop', 'click', 'keydown'].forEach((type) => {
+      document.addEventListener(type, (e) => {
+        if (captionRowsArriving !== true) return;
+        const row = e.target instanceof Element ? e.target.closest('#captions-display .caption') : null;
+        if (row === null) return;
+        if (type === 'keydown' && (e.key === 'Tab' || e.key === 'Shift')) return;
+        if (type === 'click' && e.target.closest('button, label, a') === null) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }, true);
+    });
+
     function populateCaptionEditor(data) {
 
       let holder = null;
+      cancelCaptionRows();
+      const build = captionRowsBuild;
 
       // only actually inject the caption HTML if we are in "captionMode"
       if (captionMode === true) {
@@ -135,10 +197,14 @@
       }
       
 
+      // The rows are built here, off the page, then moved into the holder
+      const staging = document.createElement('div');
+      staging.className = 'transcript-holder';
+
       // Icon only, with the words in a tooltip: the button sits over the
       // caption rows, and a label that wide covers them for no gain — the
       // confirmation modal it opens says what it does in full.
-      holder.innerHTML = '<div class="modal-action"><label id="regenerate-float-btn" for="regenerate-captions-modal" class="fixed top-20 right-8 btn btn-square btn-outline btn-primary tooltip" data-tip="Regenerate captions from transcript" aria-label="Regenerate captions from transcript"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list-restart"><path d="M21 6H3"></path><path d="M7 12H3"></path><path d="M7 18H3"></path><path d="M12 18a5 5 0 0 0 9-3 4.5 4.5 0 0 0-4.5-4.5c-1.33 0-2.54.54-3.41 1.41L11 14"></path><path d="M11 10v4h4"></path></svg></label></div>';
+      staging.innerHTML = '<div class="modal-action"><label id="regenerate-float-btn" for="regenerate-captions-modal" class="btn btn-square btn-sm btn-outline btn-primary tooltip" data-tip="Regenerate captions from transcript" aria-label="Regenerate captions from transcript"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list-restart"><path d="M21 6H3"></path><path d="M7 12H3"></path><path d="M7 18H3"></path><path d="M12 18a5 5 0 0 0 9-3 4.5 4.5 0 0 0-4.5-4.5c-1.33 0-2.54.54-3.41 1.41L11 14"></path><path d="M11 10v4h4"></path></svg></label></div>';
 
       // The cache exists to preserve HAND-EDITED captions across view
       // switches. While captions are machine-synced from the transcript it
@@ -154,9 +220,7 @@
         // Set an id for the new div
         newDiv.id = 'captions-display';
 
-        // Append the new div to the existing div
-
-        holder.insertAdjacentElement('beforeEnd', newDiv);
+        staging.insertAdjacentElement('beforeEnd', newDiv);
 
         // Initialize the DOM parser
         let parser = new DOMParser();
@@ -179,8 +243,7 @@
           index++;
           captionTempl.querySelector('.start').value = cap.start;
           captionTempl.querySelector('.end').value = cap.stop;
-          captionTempl.querySelector('.line1').value = line1;
-          captionTempl.querySelector('.line2').value = line2;
+          setCaptionLines(captionTempl, line1, line2);
           // The speaker this caption was generated from (#536). It rides on
           // the row, not in the text, so it survives every edit without ever
           // showing up in a text box or counting against the reading rate.
@@ -193,18 +256,65 @@
             captionTempl.setAttribute('data-speaker2', cap.speaker2);
           }
 
-          holder.querySelector('#captions-display').insertAdjacentElement('beforeEnd', captionTempl);
+          newDiv.insertAdjacentElement('beforeEnd', captionTempl);
         });
 
-        captionCache = captureCaptions(holder);
+        captionCache = captureCaptions(staging);
 
       } else {
-        holder.innerHTML = captionCache;
+        staging.innerHTML = captionCache;
       }
 
-      const captionsDisplay = document.getElementById('captions-display');
+      const stagedDisplay = staging.querySelector('#captions-display');
+      const rows = stagedDisplay === null ? [] : Array.from(stagedDisplay.children);
+
+      // Off the page, or short enough to show in one go
+      if (captionMode !== true || rows.length <= CAPTION_ROWS_AT_ONCE) {
+        holder.replaceChildren(...staging.childNodes);
+        finishCaptionRows(holder, false);
+        return;
+      }
+
+      // Long: the holder gets everything but the rows, then the rows in batches
+      stagedDisplay.replaceChildren();
+      stagedDisplay.setAttribute('aria-busy', 'true');
+      holder.replaceChildren(...staging.childNodes);
+      const display = holder.querySelector('#captions-display');
+      captionRowsArriving = true;
+      let next = 0;
+      const addRows = (count) => {
+        display.append(...rows.slice(next, next + count));
+        next += count;
+      };
+      addRows(CAPTION_ROWS_FIRST);
+      updateCaptionRates();   // the first screenful shows its rates straight away
+      const scrollAtStart = holder.scrollTop;
+      const addBatch = () => {
+        // left, or replaced by a newer build, before this batch
+        if (build !== captionRowsBuild || !display.isConnected) {
+          if (build === captionRowsBuild) captionRowsArriving = false;
+          return;
+        }
+        addRows(CAPTION_ROWS_BATCH);
+        if (next < rows.length) {
+          requestAnimationFrame(() => setTimeout(addBatch, 0));
+          return;
+        }
+        captionRowsArriving = false;
+        display.removeAttribute('aria-busy');
+        // the playing caption is brought into view, unless the rows have been
+        // scrolled while they arrived
+        finishCaptionRows(holder, holder.scrollTop !== scrollAtStart);
+      };
+      requestAnimationFrame(() => setTimeout(addBatch, 0));
+    }
+
+    // What follows the rows being on the page, all of them
+    function finishCaptionRows(holder, keepScroll) {
+      const captionsDisplay = holder.querySelector('#captions-display');
       if (captionsDisplay !== null) {
         captionsDisplay.addEventListener('change', (e) => {
+          if (captionRowsArriving === true) return;
           captionCache = captureCaptions(holder);
           generateCaptionsFromCaptionEditor();
         });
@@ -213,7 +323,9 @@
       updateCaptionRates();   // freshly built rows, or the cache restored (#639)
       // a tab that does not own the project may look but not edit (#653)
       if (typeof window.hyperaudioApplyReadOnly === 'function') window.hyperaudioApplyReadOnly();
-    } 
+      // the rows' own behaviour (#773) measures and marks them from here
+      document.dispatchEvent(new CustomEvent('hyperaudioCaptionRowsBuilt', { detail: { keepScroll } }));
+    }
 
     function captureCaptions(holder) {
       // Get the form element
@@ -245,6 +357,11 @@
                       clonedInput.options[optIndex].removeAttribute('selected');
                   }
               });
+          } else if (input.tagName === 'TEXTAREA') {
+              // a text box keeps its text as content, not in an attribute,
+              // so this is what survives the round trip through markup (#773)
+              clonedInput.value = input.value;
+              clonedInput.textContent = input.value;
           } else {
               clonedInput.value = input.value;
               clonedInput.setAttribute('value', input.value);
@@ -272,9 +389,12 @@
       const lines = String(vtt || '').replace(/\r\n?/g, '\n').split('\n');
       let cue = null;
       let blockIsCue = false;
+      // a time without hours, which WebVTT allows, is shown with them like
+      // every other caption's (#861)
+      const withHours = (t) => (/^\d{2}:\d{2}[.,]\d{3}$/.test(t) ? '00:' + t : t);
       const timing = (line) => {
         const at = line.indexOf(' --> ');
-        return at === -1 ? null : [line.slice(0, at).trim(), line.slice(at + 5).trim().split(/\s+/)[0]];
+        return at === -1 ? null : [withHours(line.slice(0, at).trim()), withHours(line.slice(at + 5).trim().split(/\s+/)[0])];
       };
       lines.forEach((line) => {
         if (line.trim() === '') {                     // a blank line ends whatever block this was
@@ -346,12 +466,13 @@
 
     function playClip(elem) {
 
-      let startTime = countSeconds(elem.parentElement.parentElement.querySelector('.start').value);
-      let endTime = countSeconds(elem.parentElement.parentElement.querySelector('.end').value);
+      const row = elem.closest('.caption');
+      let startTime = countSeconds(row.querySelector('.start').value);
+      let endTime = countSeconds(row.querySelector('.end').value);
       let duration = endTime - startTime;
 
       document.querySelector('video').currentTime = startTime;
-      document.querySelector('video').play();
+      playReporting(document.querySelector('video'));
 
       let clipTimer = setInterval(function(){
         if(document.querySelector('video').currentTime > endTime){
@@ -362,8 +483,10 @@
     }
 
     function seekTo(elem) {
-      let seekTime = countSeconds(elem.nextElementSibling.value);
-      if (elem.className == "play-end") {
+      const toEnd = elem.classList.contains('play-end');
+      const row = elem.closest('.caption');
+      let seekTime = countSeconds(row.querySelector(toEnd ? '.end' : '.start').value);
+      if (toEnd) {
         seekTime -= 0.1;
       }
       document.querySelector('video').currentTime = seekTime;
@@ -426,13 +549,26 @@
 
     // Docked play bar: a play/pause button + a full-width seek bar below the
     // transcript, an alternative to the player's own (cramped) native scrubber.
+    // play() answers with a promise that rejects when the browser cannot
+    // play the source (Safari and an avc3 MP4, #740). Left alone, that was an
+    // unhandled rejection and nothing more. The rejection is announced, and
+    // media-unplayable.js says so under the picture.
+    function playReporting(video) {
+      const started = video.play();
+      if (started && typeof started.catch === 'function') {
+        started.catch((e) => {
+          document.dispatchEvent(new CustomEvent('hyperaudioPlayRejected', { detail: e }));
+        });
+      }
+    }
+
     function togglePlay() {
       const video = document.querySelector('#hyperplayer');
       if (video === null) {
         return;
       }
       if (video.paused) {
-        video.play();
+        playReporting(video);
       } else {
         video.pause();
       }
@@ -463,27 +599,37 @@
       // Playback rate (discrete steps; 1× default). The old side-panel #pbr
       // control is gone, so this select is the sole controller.
       if (rate !== null) {
-        video.playbackRate = parseFloat(rate.value);
-        rate.addEventListener('change', () => {
-          video.playbackRate = parseFloat(rate.value);
-        });
-        video.addEventListener('ratechange', () => {
-          const v = String(video.playbackRate);
-          if (Array.from(rate.options).some((o) => o.value === v)) {
-            rate.value = v;
-          }
-        });
+        // The menu is the one place the rate is chosen, and the player is
+        // only ever told it, never read back. The menu used to copy the
+        // player's rate, and Safari reads 0.4 back as 0.4000000059604645, so
+        // the menu stayed at 1× while Safari played at 0.4×. The chosen rate
+        // holds for every project and new file: a load resets the player to
+        // its default rate, so the default is set too and the rate is put
+        // back once the new media is ready.
+        const applyRate = () => {
+          const want = parseFloat(rate.value);
+          if (!(want > 0)) return;
+          video.defaultPlaybackRate = want;
+          video.playbackRate = want;
+        };
+        applyRate();
+        rate.addEventListener('change', applyRate);
+        video.addEventListener('loadedmetadata', applyRate);
       }
       const SEEK_MAX = 1000;
       let seeking = false;
 
+      // m:ss under an hour, h:mm:ss from an hour on (#737), the rule the
+      // paragraph timecodes and Recents already follow
       const fmt = (s) => {
         if (!isFinite(s) || s < 0) {
           return '0:00';
         }
-        const m = Math.floor(s / 60);
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
         const sec = Math.floor(s % 60);
-        return m + ':' + String(sec).padStart(2, '0');
+        const mmss = m + ':' + String(sec).padStart(2, '0');
+        return h > 0 ? h + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0') : mmss;
       };
 
       const syncFromVideo = () => {
@@ -519,6 +665,9 @@
       video.addEventListener('emptied', reflectPlayState);
 
       const reflectVolume = () => {
+        // muted for the length of a strike skip's seek (#795, editor-audio-cut.js):
+        // not the user's doing, so the icon stays as it was
+        if (video.dataset.skipMute === '1') return;
         const silent = video.muted || video.volume === 0;
         volumeIcon.style.display = silent ? 'none' : '';
         muteIcon.style.display = silent ? '' : 'none';
@@ -592,16 +741,27 @@
       let template = parser.parseFromString(html, "text/html");
 
       let captionTempl = template.querySelector('#caption-template').cloneNode(true);
-      captionTempl.getElementsByClassName('line1')[0].value = "";
-      captionTempl.getElementsByClassName('line2')[0].value = "";
-      captionTempl.getElementsByClassName('start')[0].value = "00:00:00.000";
-      captionTempl.getElementsByClassName('end')[0].value = "00:00:00.000";
+      setCaptionLines(captionTempl, '', '');
+      // The new caption takes the gap it is inserted into (#773): it begins
+      // just after this caption ends and ends just before the next begins,
+      // or runs two seconds when there is no next. A gap too small to hold
+      // it still gives it a moment, which overlaps the next cue and is for
+      // the user to settle.
+      const above = elem.closest('.caption');
+      const GAP = 0.04;
+      const afterAbove = captionTimecodeSeconds(above.querySelector('.end').value);
+      const next = above.nextElementSibling;
+      const beforeNext = next !== null && next.classList.contains('caption')
+        ? captionTimecodeSeconds(next.querySelector('.start').value) : NaN;
+      const start = Number.isFinite(afterAbove) ? afterAbove + GAP : 0;
+      const end = Number.isFinite(beforeNext) ? Math.max(start + 0.2, beforeNext - GAP) : start + 2;
+      captionTempl.getElementsByClassName('start')[0].value = captionTimecode(start);
+      captionTempl.getElementsByClassName('end')[0].value = captionTimecode(end);
       captionTempl.classList.add('caption-new');
       // Inherit the speaker of the row this one is inserted after (#536): a
       // caption added inside someone's turn belongs to them. Merge needs no
       // such rule — the surviving row keeps its own, and a cue can only be one
       // colour — and delete none at all.
-      const above = elem.parentElement.parentNode;
       // after a caption two speakers share, the turn is the second speaker's
       const inherited = above.getAttribute('data-speaker2') || above.getAttribute('data-speaker');
       if (inherited !== null && inherited !== '') captionTempl.setAttribute('data-speaker', inherited);
@@ -609,19 +769,27 @@
       // Remove animation class after animation completes
       setTimeout(() => {
         captionTempl.classList.remove('caption-new');
-      }, 300);
+      }, 1200);
       makeCaptionEditorActive();
+      // the text is what comes next, so the caret goes there
+      const box = captionTempl.querySelector('textarea.lines');
+      if (box !== null) {
+        captionTempl.scrollIntoView({ block: 'nearest' });
+        box.focus();
+      }
     }
 
     function deleteCaption(elem) {
-      let thisCaption = elem.parentNode.parentNode;
+      let thisCaption = elem.closest('.caption');
       thisCaption.parentNode.removeChild(thisCaption);
       makeCaptionEditorActive();
     }
 
     function mergeCaption(elem) {
-      let thisCaption = elem.parentNode.parentNode;
+      let thisCaption = elem.closest('.caption');
       let belowCaption = thisCaption.nextElementSibling;
+      // the last caption has nothing to merge with
+      if (belowCaption === null || !belowCaption.classList.contains('caption')) return;
 
       thisCaption.querySelector('.end').value = belowCaption.querySelector('.end').value;
       // Two one-line captions of different speakers become a caption the two
@@ -630,17 +798,16 @@
       // into the surviving caption's own speaker.
       const mine = thisCaption.getAttribute('data-speaker') || '';
       const theirs = belowCaption.getAttribute('data-speaker') || '';
-      const oneLineEach = thisCaption.querySelector('.line2').value.trim() === ''
-        && belowCaption.querySelector('.line2').value.trim() === '';
+      const [myLine1, myLine2] = captionLines(thisCaption);
+      const [theirLine1, theirLine2] = captionLines(belowCaption);
+      const oneLineEach = myLine2.trim() === '' && theirLine2.trim() === '';
       if (oneLineEach && mine !== '' && theirs !== '' && mine !== theirs
           && !thisCaption.hasAttribute('data-speaker2') && !belowCaption.hasAttribute('data-speaker2')) {
         const hyphenated = (text) => '-' + String(text).trim().replace(/^-/, '');
-        thisCaption.querySelector('.line1').value = hyphenated(thisCaption.querySelector('.line1').value);
-        thisCaption.querySelector('.line2').value = hyphenated(belowCaption.querySelector('.line1').value);
+        setCaptionLines(thisCaption, hyphenated(myLine1), hyphenated(theirLine1));
         thisCaption.setAttribute('data-speaker2', theirs);
       } else {
-        thisCaption.querySelector('.line2').value +=
-          ` ${belowCaption.querySelector('.line1').value.toString()} ${belowCaption.querySelector('.line2').value.toString()}`;
+        setCaptionLines(thisCaption, myLine1, `${myLine2} ${theirLine1} ${theirLine2}`);
       }
 
       belowCaption.parentNode.removeChild(belowCaption);
@@ -663,30 +830,32 @@
     function makeCaptionEditorActive() {
       updateCaptionRates();   // a word added or cut, a time changed, a merge (#639)
       updateCaptionsFromTranscript = false;
-      document.querySelector('#regenerate-btn').classList.remove("btn-disabled");
       generateCaptionsFromCaptionEditor();
       document.dispatchEvent(new CustomEvent('hyperaudioCaptionsEdited'));
     }
 
     function generateCaptionsFromCaptionEditor() {
+      // not from a part of the rows (#895)
+      if (captionRowsArriving === true) return;
 
       let vttCaptions = "WEBVTT\n\n";
       let srtCaptions = "";
 
       document.querySelectorAll('.caption').forEach((caption, index) => {
         if (caption.querySelector('.start').value.length > 0){
+          const [line1, line2] = captionLines(caption);
           vttCaptions += caption.querySelector('.start').value + " --> " + caption.querySelector('.end').value + "\n";
-          vttCaptions += caption.querySelector('.line1').value + "\n";
-          if (caption.querySelector('.line2').value.length > 0) {
-            vttCaptions += caption.querySelector('.line2').value + "\n";
+          vttCaptions += line1 + "\n";
+          if (line2.length > 0) {
+            vttCaptions += line2 + "\n";
           }
           vttCaptions += "\n";
 
           srtCaptions += (index + 1) + "\n";
           srtCaptions += convertTimecodeToSrt(caption.querySelector('.start').value) + " --> " + convertTimecodeToSrt(caption.querySelector('.end').value) + "\n";
-          srtCaptions += caption.querySelector('.line1').value + "\n";
-          if (caption.querySelector('.line2').value.length > 0) {
-            srtCaptions += caption.querySelector('.line2').value + "\n";
+          srtCaptions += line1 + "\n";
+          if (line2.length > 0) {
+            srtCaptions += line2 + "\n";
           }
           srtCaptions += "\n";
         }
@@ -709,7 +878,8 @@
     // time builds its rows in a detached holder). A caption with no recorded
     // speaker contributes an empty string, so its position is still held.
     function captionSpeakerList() {
-      let rows = document.querySelectorAll('#captions-display .caption');
+      // the cache while rows are still arriving (#895), which has them all
+      let rows = captionRowsArriving === true ? [] : document.querySelectorAll('#captions-display .caption');
       if (rows.length === 0 && typeof captionCache === 'string' && captionCache !== '') {
         try {
           rows = new DOMParser().parseFromString(captionCache, 'text/html')

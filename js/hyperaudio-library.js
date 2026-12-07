@@ -3,7 +3,7 @@
  * PROJECT LIBRARY PANEL (#456) — the side panel over the OPFS library
  * ============================================================================
  *
- * @version 1.3.28 — last changed in release 1.3.28
+ * @version 1.3.56 — last changed in release 1.3.56
  *
  * The management UX of the former Recents (#434/#435/#440), resurrected from
  * its pre-#451 history and rewired: rows list the library index that
@@ -35,7 +35,11 @@
   const DUPLICATE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>';
   const KEBAB_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>';
   const STAR_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
-  const DELETE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>';
+  // a microphone (lucide "mic"), for Retranscribe (#677)
+  const TRANSCRIBE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>';
+  // lines of text with a check (lucide "list-checks"), for Corrected text (#845)
+  const CORRECTED_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>';
+  const DELETE_SVG ='<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>';
   const INFO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="16" y2="12"/><line x1="12" x2="12.01" y1="8" y2="8"/></svg>';
 
   const lib = () => window.HyperaudioSave && window.HyperaudioSave.library;
@@ -90,6 +94,10 @@
       noticeTimer = setTimeout(() => { el.remove(); }, 8000);
     }
   }
+  // The importers say here when a file is not what they expect (#766): the
+  // screen and the player are left as they are, so the word goes above
+  // Recents rather than over the open project.
+  window.showRecentsNotice = showPanelNotice;
 
   /* ---- Row hover popout: full name + stored summary/topics, floated to the
      RIGHT of the panel so it never covers the row or its kebab. Fixed
@@ -161,13 +169,14 @@
           img.addEventListener('load', () => {
             if (popoutEl !== owner) return;
             thumb.replaceChildren(img);
-            // a portrait or square picture keeps its own proportions (#690)
-            // rather than being cropped to a band of the 16:9 box, which
-            // stays for landscape so the card does not reflow there
-            if (img.naturalWidth > 0 && img.naturalHeight > img.naturalWidth * 0.8) {
-              thumb.classList.add('is-tall');
+            // every picture keeps its own proportions rather than being
+            // cropped to the 16:9 placeholder: a 4:3 call recording lost the
+            // tops of people's heads (#834). A portrait or square one is also
+            // capped in height (#690).
+            if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+              if (img.naturalHeight > img.naturalWidth * 0.8) thumb.classList.add('is-tall');
               thumb.style.aspectRatio = img.naturalWidth + ' / ' + img.naturalHeight;
-              placePopout(rowEl);   // now taller: keep it on screen
+              placePopout(rowEl);   // the height may have changed: keep it on screen
             }
           });
         }).catch(() => {});
@@ -239,10 +248,23 @@
     // Pure file actions (#480): Info moved to the transcript card's ⓘ — the
     // other items act on the project as an object, Info inspects the content.
     // The separator fences the destructive action off from the rest.
+    // Retranscribe (#677) opens the Transcribe dialog with this project's
+    // media chosen, behind a confirm, and the result replaces this project's
+    // transcript (Duplicate first keeps a copy). Nothing to transcribe, or an
+    // engine already running, leaves the item in place but disabled, with
+    // the reason as its tooltip.
+    const noMedia = !!entry.media && entry.media.kind === 'none';
+    const transcribing = document.documentElement.classList.contains('ha-transcribing');
+    const againHint = noMedia ? 'This project has no media to transcribe'
+      : transcribing ? 'A transcription is already running' : '';
     menu.innerHTML =
       `<button type="button" role="menuitem" class="recents-menu-star">${STAR_SVG}${isStarred ? 'Unstar' : 'Star'}</button>` +
       `<button type="button" role="menuitem" class="recents-menu-rename">${RENAME_SVG}Rename</button>` +
       `<button type="button" role="menuitem" class="recents-menu-duplicate">${DUPLICATE_SVG}Duplicate</button>` +
+      `<button type="button" role="menuitem" class="recents-menu-transcribe"${againHint !== '' ? ` disabled aria-disabled="true" title="${escapeMarkup(againHint)}"` : ''}>${TRANSCRIBE_SVG}Retranscribe</button>` +
+      // Corrected text (#845): disabled only while an engine runs; the dialog
+      // it opens says what will change before anything does
+      `<button type="button" role="menuitem" class="recents-menu-corrected"${transcribing ? ' disabled aria-disabled="true" title="A transcription is already running"' : ''}>${CORRECTED_SVG}Corrected text…</button>` +
       '<hr class="recents-menu-sep" aria-hidden="true" />' +
       `<button type="button" role="menuitem" class="recents-menu-delete">${DELETE_SVG}Delete</button>`;
     document.body.appendChild(menu);
@@ -273,6 +295,36 @@
         await window.HyperaudioSave.dialog(
           'The project could not be copied — nothing was written to Recents. The original is untouched.',
           { title: 'Copy failed', warning: true, cancelButton: false, confirmLabel: 'OK' });
+      }
+    });
+    menu.querySelector('.recents-menu-transcribe').addEventListener('click', async () => {
+      closeMenu();
+      const dialog = window.HyperaudioSave && typeof window.HyperaudioSave.dialog === 'function'
+        ? window.HyperaudioSave.dialog : null;
+      // the transcript is overwritten, corrections included: said before
+      // anything opens, and Duplicate is the way to keep a copy
+      if (dialog !== null) {
+        const go = await dialog(
+          'This replaces the transcript of “' + entry.name + '”, including any corrections you have made. Duplicate the project first to keep a copy.',
+          { title: 'Retranscribe', warning: true, confirmLabel: 'Retranscribe' });
+        if (go !== true) return;
+      }
+      let reason = 'Retranscribe is not available on this page.';
+      if (typeof window.hyperaudioTranscribeFromProject === 'function') {
+        try { reason = await window.hyperaudioTranscribeFromProject(entry.id); } catch (e) { reason = 'The project could not be opened.'; }
+      }
+      if (reason !== null && dialog !== null) {
+        await dialog(reason, { title: 'Retranscribe', cancelButton: false, confirmLabel: 'OK' });
+      }
+    });
+    menu.querySelector('.recents-menu-corrected').addEventListener('click', async () => {
+      closeMenu();
+      let reason = 'Corrected text is not available on this page.';
+      if (typeof window.hyperaudioCorrectedText === 'function') {
+        try { reason = await window.hyperaudioCorrectedText(entry.id); } catch (e) { reason = 'The project could not be opened.'; }
+      }
+      if (reason !== null && window.HyperaudioSave && typeof window.HyperaudioSave.dialog === 'function') {
+        await window.HyperaudioSave.dialog(reason, { title: 'Corrected text', cancelButton: false, confirmLabel: 'OK' });
       }
     });
     // two-step delete lives inside the menu: first click arms ("Delete?"),
@@ -398,11 +450,15 @@
   // vocabulary to an older editor safely. A host whose rows change — a file
   // finishing, failing, coming back — asks for a redraw by dispatching
   // 'hyperaudioLibraryChanged' on document.
+  // inert: a row that is being worked on, or waiting to be, is not something
+  // to open (#700) — a click would ask the host for a file it has just said
+  // is in progress. Failed and unavailable rows stay clickable: those are
+  // the ones a user retries once a drive is back or a conversion re-run.
   const EXTERNAL_STATES = Object.freeze({
-    working: { badge: 'working', title: 'In progress' },
-    queued: { badge: 'queued', title: 'Waiting its turn' },
-    failed: { badge: 'failed', title: 'Something went wrong with this file' },
-    unavailable: { badge: 'unavailable', title: 'This file can\u2019t be opened right now' },
+    working: { badge: 'working', title: 'In progress', inert: true },
+    queued: { badge: 'queued', title: 'Waiting its turn', inert: true },
+    failed: { badge: 'failed', title: 'Something went wrong with this file', inert: false },
+    unavailable: { badge: 'unavailable', title: 'This file can\u2019t be opened right now', inert: false },
   });
 
   async function externalRows(knownIds) {
@@ -503,8 +559,8 @@
             + (entry.state === 'working' ? '<span class="recents-transcribing-spinner" aria-hidden="true"></span>' : '')
             + `${state.badge}</span>`;
         filePicker.insertAdjacentHTML('beforeend',
-          `<li class="recents-row recents-row-external${state === null ? '' : ` recents-row-state-${entry.state}`}">`
-          + `<a class="file-item" data-external-id="${escapeMarkup(entry.id)}">${extName}</a>`
+          `<li class="recents-row recents-row-external${state === null ? '' : ` recents-row-state-${entry.state}`}${state !== null && state.inert ? ' recents-row-inert' : ''}">`
+          + `<a class="file-item" data-external-id="${escapeMarkup(entry.id)}"${state !== null && state.inert ? ' aria-disabled="true"' : ''}>${extName}</a>`
           + `<span class="recents-actions">${badge}</span>`
           + `</li>`);
         return;
@@ -565,6 +621,7 @@
     filePicker.querySelectorAll('.file-item[data-external-id]').forEach((el) => {
       el.addEventListener('click', (event) => {
         event.preventDefault();
+        if (el.getAttribute('aria-disabled') === 'true') return; // working or queued (#700)
         const open = window.hyperaudioOpenExternalProject;
         if (typeof open !== 'function') return; // rows with no way to open them do nothing
         try {
@@ -666,6 +723,53 @@
      copy button: hidden in caption mode (view-switch wiring below) and while
      the transcript is aria-busy (CSS). ---- */
 
+  // What Project info says about a project that plays from a link (#744).
+  // An http(s) link shows its URL, shortened in the middle when long, as a
+  // link. A link on a scheme the host declared (globalThis.hyperaudioLinkSchemes)
+  // is the host's to describe: window.hyperaudioMediaInfo(entry) answers
+  // with [label, value] rows, or a Promise of them, following the
+  // hyperaudioMediaPoster pattern. Without the hook, or when it answers with
+  // nothing, the URL's last path segment stands in as the file's name,
+  // which is what such a link usually is: the user's own file.
+  const URL_SHOWN_MAX = 72;
+  function shortenMiddle(text, max) {
+    if (text.length <= max) return text;
+    const keep = Math.floor((max - 1) / 2);
+    return text.slice(0, keep) + '…' + text.slice(text.length - keep);
+  }
+  function lastSegmentOf(url) {
+    try {
+      const path = new URL(url).pathname;
+      return decodeURIComponent(path.split('/').filter(Boolean).pop() || '');
+    } catch (e) {
+      return decodeURIComponent((String(url).split('?')[0].split('/').filter(Boolean).pop() || ''));
+    }
+  }
+  function isHostScheme(url) {
+    const declared = globalThis.hyperaudioLinkSchemes;
+    return Array.isArray(declared) && declared.some((s) => typeof s === 'string' && String(url).startsWith(s));
+  }
+  async function linkRows(entry, media) {
+    const url = typeof media.url === 'string' ? media.url : '';
+    if (url === '') return [['Source', 'remote URL']];
+    if (/^https?:/i.test(url)) return [['Source', shortenMiddle(url, URL_SHOWN_MAX), url]];
+    if (isHostScheme(url)) {
+      const hook = window.hyperaudioMediaInfo;
+      if (typeof hook === 'function') {
+        try {
+          const answered = await hook(entry);
+          const rows = Array.isArray(answered)
+            ? answered.filter((r) => Array.isArray(r) && r.length >= 2).map((r) => [String(r[0]), String(r[1])])
+            : [];
+          if (rows.length > 0) return rows;
+        } catch (e) { /* the host's problem: the fallback below */ }
+      }
+      const name = lastSegmentOf(url);
+      return [[name !== '' ? 'File' : 'Source', name !== '' ? name : 'remote URL']];
+    }
+    return [['Source', 'remote URL']];
+  }
+
   function bootInfoButton() {
     const btn = document.createElement('button');
     btn.id = 'transcript-info-btn';
@@ -689,7 +793,7 @@
         const media = (entry && entry.media) || {};
         const rows = [];
         if (media.kind === 'original' && media.filename) rows.push(['File', media.filename]);
-        if (media.kind === 'link') rows.push(['Source', 'remote URL']);
+        if (media.kind === 'link') rows.push(...(await linkRows(entry, media)));
         if (media.durationSeconds > 0) rows.push(['Duration', formatDuration(media.durationSeconds)]);
         mediaEl.textContent = '';
         if (rows.length === 0) {
@@ -697,12 +801,26 @@
           p.textContent = 'No media — text only.';
           mediaEl.appendChild(p);
         }
-        rows.forEach(([label, value]) => {
+        // the values are text, whoever supplied them: the host's rows as
+        // much as the index's
+        rows.forEach(([label, value, href]) => {
           const p = document.createElement('p');
           const strong = document.createElement('strong');
           strong.textContent = label + ':';
           p.appendChild(strong);
-          p.appendChild(document.createTextNode(' ' + value));
+          p.appendChild(document.createTextNode(' '));
+          if (href) {
+            const a = document.createElement('a');
+            a.href = href;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.className = 'info-link';
+            a.title = href;
+            a.textContent = value;
+            p.appendChild(a);
+          } else {
+            p.appendChild(document.createTextNode(value));
+          }
           mediaEl.appendChild(p);
         });
       }

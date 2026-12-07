@@ -62,13 +62,15 @@ skip) travel **as data** (`struck`, options) on top of the intact original
 media, and are applied at playback and at export time. Only *rendered* export
 products stay out.
 
-> **Privacy consequence — share exports, not project files.** Because the
+> **Privacy consequence – share cut exports, not project files.** Because the
 > container preserves the work in full, it includes the *complete original
-> media* and every redacted word as recoverable data. A `.hyperaudio` given to
-> someone else discloses exactly what its editor struck out. When redactions
-> or cuts matter, share a *rendered export* (or a flattened new project whose
-> media is the rendered result); treat the project file itself like a source
-> document.
+> media* and every struck word as recoverable data. A `.hyperaudio` given to
+> someone else discloses exactly what its editor struck out. So do the
+> exports that go with the original media, which keep struck words: HTML,
+> Markdown, Word and Hyperaudio JSON show or mark them as struck, and the
+> Interactive Transcript plays the original media. When struck words must not
+> be shared, share an *Edited media* export and the files that come with it,
+> or plain text, and treat the project file itself like a source document.
 
 ### 1.2 Format identity
 
@@ -331,6 +333,9 @@ user; they may be an empty string / empty array.
 | `engineVersion` | string | Optional: the version of what ran the inference, where it can be known — the runtime's for a local engine, the model build a service reported. |
 | `runtime` | string | Optional: for a local engine, the library that ran the model (`transformers.js`, `onnxruntime-web`). |
 | `mediaFile` | string | Optional: the name of the file, or the address, that was transcribed, as it was named at the time. |
+| `audioSeconds` | number | Optional: the length of audio the service said it processed, in seconds, for a cloud engine that bills by the minute. |
+| `rateUsdPerMinute` | number | Optional: the service's published rate per minute of audio in US dollars, as the engine knew it on the day. With `audioSeconds` it gives the estimated cost the info panel shows. Never the real charge, which the services do not report. |
+| `unreliableTiming` | array | Optional: stretches of the transcript whose word times cannot be right, as the engine's own output showed at transcription: `[{ start, end, words }]`, seconds and a word count, in time order. Recorded when consecutive words are timed closer together than they could have been spoken, which Nemotron does on long recordings. The words themselves are kept as they came. Absent when the timing is plausible throughout. |
 | `tpme` | object | Optional: transcript provenance in the terms of TPME v1.0 (doi:10.5281/zenodo.21287085) — `mediaId` (string, the recording's identifier in the keeper's collection), `reviewLevel` (string, the keeper's word for how far a person has reviewed the transcript) and `entries` (array of objects: TPME entries that arrived WITH the transcript, kept exactly as they came, unknown elements included). A `provenance` object may consist of `tpme` alone: a transcript from elsewhere has no engine here and still has a history. |
 
 The last six are recorded at transcription whether or not anything will ever
@@ -363,7 +368,7 @@ origin.
 | `end` | number | End in **seconds** (float). |
 | `text` | string | The word, without its trailing space. |
 | `space` | bool | `true` = a word boundary (space) follows the word. `false` = fragment glued to the next one (e.g. hyphenated words split by the engine). Default when absent: `true`. |
-| `struck` | bool | `true` = **redacted** word (struck out): excluded from playback and from every export, but text and timings remain. Default when absent: `false`. **Do not serialize defaults** (smaller files, backward compatibility with pre-existing JSON). |
+| `struck` | bool | `true` = **struck** word (struck out): skipped in playback, left out of captions built from the transcript, and cut from Edited media exports, but text and timings remain. Default when absent: `false`. **Do not serialize defaults** (smaller files, backward compatibility with pre-existing JSON). |
 
 **`paragraphs[]`** — the paragraph/turn structure:
 
@@ -613,6 +618,26 @@ reconciliation offer they didn't earn. Embedder-scheme links are expected in
 *working copies*; for interchange, writers embed (`kind: "original"`) as § 7.2.1
 already prefers, so shared files stay openable everywhere. In a plain browser
 no scheme is declared and nothing changes.
+
+**Embedder-declared skip lead.** When playback skips a struck stretch, the
+editor seeks a little before the cut, because a media element reports its
+time behind the sound it is producing and a seek takes time to land. How far
+behind, and how long, depend on the host: WebKit trails where Chromium does
+not, and media served over a custom scheme seeks more slowly than media over
+http. The editor's default is 0.27 s in WebKit and none elsewhere. An embedder
+MAY set its own, in seconds, on `window.hyperaudioSkipLead` (0 to 1), measured
+as the sum of its playback lag and its typical seek time.
+
+An embedder that keeps the media itself MAY also answer for a *file the user
+chooses* in an import dialog (Deepgram JSON, SRT, VTT, Whisper JSON) through
+the optional hook `window.hyperaudioMediaUrl(file)`, which returns a URL or
+`null`. The editor asks it before it makes a blob URL for the file, and uses
+the answer only when it is a URL in a declared scheme, so the imported
+project is a `kind: "link"` to the embedder's copy rather than a second copy
+in the editor's storage. The hook is synchronous. With no hook, a throw, or
+any other answer, the file goes on the player as a blob URL as before. The
+same arrangement as `window.hyperaudioMediaInfo` and
+`window.hyperaudioMediaPoster`.
 
 ### 7.2.2 `kind: "none"` (since 1.2)
 

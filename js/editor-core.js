@@ -27,8 +27,69 @@
       const seconds = Math.round(info.seconds % 60);
       rows.push(["Time taken", minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`]);
     }
-    container.innerHTML = rows.map(([label, value]) => `<p><strong>${label}:</strong> ${value}</p>`).join("");
+    const cost = formatEstimatedCost(info.audioSeconds, info.rateUsdPerMinute);
+    if (cost !== null) rows.push(["Estimated cost", cost]);
+    const timing = formatUnreliableTiming(info.unreliableTiming);
+    if (timing !== null) rows.push(["Timing", timing]);
+    // as text: a value can come from an imported file, such as the language
+    // in a Deepgram JSON file, and is never markup
+    container.textContent = "";
+    rows.forEach(([label, value]) => {
+      const p = document.createElement("p");
+      const strong = document.createElement("strong");
+      strong.textContent = `${label}:`;
+      p.append(strong, ` ${value}`);
+      container.appendChild(p);
+    });
   }
+
+  // Where a transcript's word times cannot be right (squeezedRanges in
+  // js/converters/transcript-words.js): the stretches as clock ranges, for
+  // the Timing row of Project info. Null when there are none, and when the
+  // value is not a list of such stretches, since a reopened project's
+  // provenance is file data. Built from numbers only, never from text in it.
+  function formatUnreliableTiming(ranges) {
+    if (!Array.isArray(ranges)) return null;
+    const sound = (n) => typeof n === "number" && Number.isFinite(n) && n >= 0;
+    const stretches = ranges.filter((r) => r && sound(r.start) && sound(r.end) && r.end >= r.start);
+    if (stretches.length === 0) return null;
+    const clock = (seconds) => {
+      const whole = Math.floor(seconds);
+      const h = Math.floor(whole / 3600);
+      const m = Math.floor((whole % 3600) / 60);
+      const s = whole % 60;
+      return (h > 0 ? `${h}:${String(m).padStart(2, "0")}` : String(m)) + ":" + String(s).padStart(2, "0");
+    };
+    const spans = stretches.map((r) => `${clock(r.start)}–${clock(r.end)}`);
+    const list = spans.length === 1 ? spans[0] : spans.slice(0, -1).join(", ") + " and " + spans[spans.length - 1];
+    return `Unreliable around ${list} (the words there are timed too close together to have been spoken)`;
+  }
+
+  // What a cloud run cost (#780), estimated from the audio the service said it
+  // billed and the per-minute rate the engine knows for its model. The
+  // router never reports the real charge, so this is arithmetic, named as
+  // such, and the rate is shown so it can be checked against the bill.
+  // Null when either number is missing, and the row stays away.
+  function formatEstimatedCost(audioSeconds, rateUsdPerMinute) {
+    if (typeof audioSeconds !== "number" || !Number.isFinite(audioSeconds) || audioSeconds <= 0) return null;
+    if (typeof rateUsdPerMinute !== "number" || !Number.isFinite(rateUsdPerMinute) || rateUsdPerMinute <= 0) return null;
+    const cost = (audioSeconds / 60) * rateUsdPerMinute;
+    const shown = cost >= 1 ? cost.toFixed(2) : String(Number(cost.toPrecision(2)));
+    return `$${shown} ($${String(rateUsdPerMinute)} per minute of audio)`;
+  }
+
+  // A media link field reads as pasted (#782). A single-line field scrolls to
+  // the caret after a paste, so a long address showed only its file name and
+  // looked as if that was all that had been accepted. After a paste into a
+  // field marked media-link the caret goes back to the start, which scrolls
+  // the field there, once the pasted text is in. Typing is left alone.
+  document.addEventListener("paste", (event) => {
+    const field = event.target;
+    if (!(field instanceof HTMLInputElement) || !field.classList.contains("media-link")) return;
+    requestAnimationFrame(() => {
+      try { field.setSelectionRange(0, 0); field.scrollLeft = 0; } catch (e) { /* a field type with no selection */ }
+    });
+  });
 
   // While a transcription is in flight the transcript container holds loader
   // markup, not a transcript – typing into it would be silently destroyed
@@ -38,7 +99,7 @@
   // transcribing the same file twice) was a silent no-op (#525). Clearing on
   // click makes every pick fire. Wired centrally for the engines' file
   // inputs; the same trick the project-open input has always used.
-  ['#file-input', '#parakeet-file-input', '#deepgram-file', '#assemblyai-file', '#parakeet-hf-file']
+  ['#file-input', '#parakeet-file-input', '#deepgram-file', '#assemblyai-file', '#parakeet-hf-file', '#more-languages-file']
     .forEach((selector) => {
       const el = document.querySelector(selector);
       if (el !== null) el.addEventListener('click', () => { el.value = ''; });
@@ -52,6 +113,7 @@
   // project's transcript. Painting through here marks the card
   // contenteditable="false" and tags it, which the capture path reads.
   function showTranscriptNotice(html) {
+    leaveCaptionsView();
     const transcript = document.getElementById("hypertranscript");
     if (transcript === null) {
       return;
@@ -61,6 +123,7 @@
   }
 
   function setTranscriptBusy(busy) {
+    if (busy === true) leaveCaptionsView();
     const transcript = document.getElementById("hypertranscript");
     if (transcript === null) {
       return;
@@ -76,17 +139,52 @@
   }
 
 
+  // the HTML download link is rebuilt on click when the transcript changed (#734)
+  let downloadHtmlStale = true;
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.getElementById('download-html');
+    if (link === null) return;
+    const build = () => {
+      if (!downloadHtmlStale) return;
+      const root = document.getElementById('hypertranscript');
+      if (root === null) return;
+      const html = typeof serializeTranscriptHtml === 'function'
+        ? serializeTranscriptHtml(root) : root.innerHTML.replace(/ class=".*?"/g, '');
+      link.setAttribute('href', 'data:text/html,' + encodeURIComponent(html));
+      downloadHtmlStale = false;
+    };
+    // before the click's default action reads the href: mousedown for a
+    // pointer, keydown for Enter, and click itself as the last word
+    ['mousedown', 'keydown', 'click'].forEach((type) => link.addEventListener(type, build, true));
+    // any edit makes it stale; the settle pass says so too, for edits it makes itself
+    document.addEventListener('input', (e) => {
+      if (e.target && e.target.closest && e.target.closest('#hypertranscript') !== null) {
+        downloadHtmlStale = true;
+        captionsBehindTranscript = true;
+      }
+    }, true);
+  });
   let updateCaptionsFromTranscript = true;
+  // The transcript has been edited since the captions were last built from it
+  // (#874). Typing, pasting and Find and replace all set it, and the settle
+  // pass rebuilds the captions while it is set, even once the transcript has
+  // lost the cursor: clicking away straight after an edit used to skip the
+  // rebuild, leaving the captions without the edit.
+  let captionsBehindTranscript = false;
+  // whether the captions follow the transcript, or were edited or imported:
+  // the media export asks before cutting struck words from the latter (#876)
+  window.hyperaudioCaptionsFollowTranscript = () => updateCaptionsFromTranscript === true;
   let captionMode = false; // used to detect whether we need to sanitise amongst other things
   let transcriptRequiresInit = false; // to know whether a transcript has been loaded while in captionMode and so not initialised
   const transcriptInputWired = new WeakSet(); // the transcript elements whose input/blur listeners are attached (#675)
 
-  function mutateTranscript(fn, origin, foldPolicy, captureHistory) {
+  function mutateTranscript(fn, origin, foldPolicy, captureHistory, scopes) {
     if (window.transcriptGateway && typeof window.transcriptGateway.mutate === 'function') {
       return window.transcriptGateway.mutate(fn, {
         origin,
         foldPolicy,
         captureHistory: captureHistory !== false,
+        scopes,
       });
     }
     return fn();
@@ -95,7 +193,14 @@
   // (The #captionsource-alert wiring lived here until #506 — the divergence
   // warning now rides the shared dialog chassis, raised from editor-main.)
 
-  let editableDiv = document.querySelector('#hypertranscript');
+  // The listeners below are on the document, for events from inside the
+  // transcript (#882): the Captions view copies the transcript and going back
+  // puts the copy on the page, and a copy has no listeners of its own.
+  // A text node can be the target too, so its element is looked at.
+  const fromTranscript = (e) => {
+    const t = e.target && e.target.nodeType === 3 ? e.target.parentElement : e.target;
+    return t instanceof Element && t.closest('#hypertranscript') !== null;
+  };
 
   // The transcript is time-aligned speech, not a rich-text document: a word is a
   // <span data-m data-d> and the model carries no formatting. But #hypertranscript
@@ -124,13 +229,15 @@
   //    is not a general "no formatting can ever appear" guarantee; it closes the
   //    user-reachable routes. Markup that still gets in (legacy files, a paste
   //    per #487) is flattened by the writer on save.
-  editableDiv.addEventListener('keydown', function (e) {
+  document.addEventListener('keydown', function (e) {
+    if (!fromTranscript(e)) return;
     if ((e.metaKey || e.ctrlKey) && !e.altKey && /^[biu]$/i.test(e.key)) {
       e.preventDefault();
     }
   });
 
-  editableDiv.addEventListener('beforeinput', function (e) {
+  document.addEventListener('beforeinput', function (e) {
+    if (!fromTranscript(e)) return;
     if (typeof e.inputType === 'string' && e.inputType.startsWith('format')) {
       e.preventDefault();
     }
@@ -150,7 +257,8 @@
   // that literal string. It was guarding against insertHTML decoding a pasted
   // "&nbsp;" into a space, which insertText cannot do. normalizeTranscriptSpans
   // converts real nbsp characters on the next pass either way (#339).
-  editableDiv.addEventListener("paste", function(e) {
+  document.addEventListener("paste", function(e) {
+    if (!fromTranscript(e)) return;
     e.preventDefault();
     const text = e.clipboardData.getData("text/plain");
     document.execCommand("insertText", false, text);
@@ -271,10 +379,15 @@
         const inner = typeof serializeTranscriptHtml === 'function'
           ? serializeTranscriptHtml(document.querySelector('#hypertranscript'))
           : getTranscriptData();
+        // The media and captions references sit inside src="…" in the page, so
+        // they are escaped there: an address kept as typed (or an HLS address)
+        // could otherwise carry a quote that ends the attribute
+        const attr = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         let html = hyperaudioTemplate
           .replace('{hypertranscript}', () => inner)
-          .replace('{sourcemedia}', () => mediaSrc)
-          .replace('{sourcevtt}', () => (vtt !== '' ? vttName : ''));
+          .replace('{sourcemedia}', () => attr(mediaSrc))
+          .replace('{sourcevtt}', () => (vtt !== '' ? attr(vttName) : ''));
         if (vtt === '') html = html.replace(/<track[^>]*>/i, '');
         // the project's title in the tab, the unfurl and on the page (#563) —
         // the same filler the media-export route uses, so both agree
@@ -336,6 +449,7 @@
     // false AFTER dispatching this event, and the project-open path applies
     // saved options without firing it at all.
     updateCaptionsFromTranscript = true;
+    captionsBehindTranscript = false;
   }, false);
 
   // Segmented view switch (transcript/captions): both segments stay clickable
@@ -354,11 +468,45 @@
 
   captionViewBtn.addEventListener('click', () => {
     if (captionMode === true) return;
+    // a transcript on its way has nothing to caption (#787): the loader is
+    // in #hypertranscript, which this view would take off the page, and the
+    // engine writes its result there when it finishes
+    const busyTranscript = document.getElementById('hypertranscript');
+    if (busyTranscript !== null && busyTranscript.getAttribute('aria-busy') === 'true') return;
     let holder = document.querySelector('.transcript-holder');
     transcriptCache = holder.cloneNode(true);
     captionMode = true;
-    hyperaudioGenerateCaptionsFromTranscript();
     reflectViewSwitch();
+    // A long transcript takes a few seconds to build into caption rows, with
+    // the page frozen until it's done (#894). Say so first, and build once
+    // the message has been drawn. A short one is built straight away.
+    const pending = ++captionBuildToken;
+    if (transcriptCache.querySelectorAll('[data-m]').length < CAPTION_BUILD_DEFER_WORDS) {
+      buildCaptionsView();
+      return;
+    }
+    holder.innerHTML = '<p class="captions-loading" role="status">Loading captions…</p>';
+    requestAnimationFrame(() => setTimeout(() => {
+      // Left again, or opened again, before the build started
+      if (pending !== captionBuildToken || captionMode !== true) return;
+      buildCaptionsView();
+    }, 0));
+  });
+
+  let captionBuildToken = 0;
+  const CAPTION_BUILD_DEFER_WORDS = 5000;
+
+  function buildCaptionsView() {
+    // Captions that follow the transcript are rebuilt from it, so the view
+    // shows its latest edits. Imported or hand-edited captions are only drawn
+    // from their saved rows (#873): a rebuild here also wrote the player's
+    // track and the WebVTT and SRT links, replacing those captions with the
+    // transcript's while the rows still showed them.
+    if (updateCaptionsFromTranscript === false && typeof captionCache === 'string' && captionCache !== '') {
+      populateCaptionEditor(null);
+    } else {
+      hyperaudioGenerateCaptionsFromTranscript();
+    }
     // The divergence warning (#506), raised where it's relevant: entering the
     // caption editor while the captions are curated. It rides the shared
     // dialog chassis — the old absolute-positioned alert silently ate clicks
@@ -380,7 +528,7 @@
         if (result === false) localStorage.setItem('noCaptionAlert', 'true');
       });
     }
-  });
+  }
 
   transcriptViewBtn.addEventListener('click', () => {
     if (captionMode !== true) return;
@@ -397,6 +545,80 @@
       window.transcriptReconciliation.schedule('sanitise-settle');
     }
     reflectViewSwitch();
+  });
+
+  // Engines paint their loader and their result into #hypertranscript, which
+  // the captions view takes off the page (#787). Every engine used to click
+  // the transcript button first, and one that followed the written contract
+  // without the click got no loader and threw on completion. The leaving is
+  // done here now, for showTranscriptNotice and setTranscriptBusy(true), and
+  // the project library calls it before it reads the loader.
+  function leaveCaptionsView() {
+    if (captionMode !== true) return;
+    const back = document.getElementById('transcript-editor-btn');
+    if (back !== null) back.click();
+  }
+
+  // Click a word to move the playhead there (#797), while the media is paused.
+  // A setting, on by default: people arrive expecting it from other transcript
+  // editors. The pause-and-fix habit (pause, click a word a few seconds back,
+  // fix it, play) is the reason it can be turned off, since play then resumes
+  // from the fixed word. While the media plays a click only places the caret,
+  // so editing behind the playhead is untouched. It never starts playback:
+  // that stays with the double-click setting. A drag that ends on a word is a
+  // selection, not a click, and the second click of a double-click is the
+  // library's.
+  document.addEventListener('click', (e) => {
+    if (e.detail > 1 || !(e.target instanceof Element)) return;
+    const word = e.target.closest('#hypertranscript span[data-m]:not(.speaker)');
+    if (word === null) return;
+    if (!window.HyperaudioSettings || window.HyperaudioSettings.get('clickMovesPlayhead') !== true) return;
+    const player = document.getElementById('hyperplayer');
+    if (player === null || player.paused !== true) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed) return;
+    const secs = parseInt(word.getAttribute('data-m'), 10) / 1000;
+    if (isNaN(secs)) return;
+    player.currentTime = secs;
+    const inst = window.hyperaudioInstance;
+    if (inst && typeof inst.clearActiveClasses === 'function') inst.clearActiveClasses();
+    if (inst && typeof inst.updateTranscriptVisualState === 'function') inst.updateTranscriptVisualState(secs);
+    word.classList.add('active');
+    if (word.parentNode) word.parentNode.classList.add('active');
+  });
+
+  // A double-click that plays from a word selects nothing (#804). With the
+  // double-click-to-play setting on, the gesture means "play from here", and
+  // the word it used to select as well brought up the selection bar and hid
+  // the word under the selection colour. The current word's underline now
+  // marks it instead. With the setting off, a double-click selects its word
+  // as before. The second press's default is what makes the selection, so
+  // only that is cancelled: the double-click itself still reaches the player.
+  document.addEventListener('mousedown', (e) => {
+    if (e.detail !== 2 || e.button !== 0 || !(e.target instanceof Element)) return;
+    if (e.target.closest('#hypertranscript span[data-m]:not(.speaker)') === null) return;
+    if (!window.HyperaudioSettings || window.HyperaudioSettings.get('playOnDoubleClick') !== true) return;
+    e.preventDefault();
+  }, true);
+
+  // Enter in a transcribe form (#802). The tabs start through labels, not
+  // submit buttons, so a form whose only text field is the URL field (Whisper,
+  // Parakeet) submits natively on Enter and reloads the page, dialog and
+  // address gone. The cloud forms have a key field as well, which stops the
+  // browser's implicit submission, but the rule is the same for all five and
+  // for a host's own dialog: Enter does what the tab's start control does,
+  // and nothing when that control is disabled. The forms carry novalidate so
+  // the URL type (#799) never shows a validation bubble on the way.
+  document.addEventListener('submit', (e) => {
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    const control = form.querySelector('[data-transcribe-submit]');
+    if (control === null) return;
+    e.preventDefault();
+    // a real submit button as the control (a host's choice) has already had
+    // its click when it is the submitter: clicking it again would loop
+    if (e.submitter === control) return;
+    if (!control.classList.contains('btn-disabled')) control.click();
   });
 
 
@@ -741,7 +963,27 @@
     }
   }
 
+  // Speaker names follow the Speakers toggle (#883). Called by the toggle, on
+  // every transcript (re)load through hyperaudio() below, and after undo and
+  // redo, so a transcript drawn while Speakers is off has its names hidden.
+  // Showing clears only the display: the style also holds a strike.
+  function applySpeakersVisibility(root) {
+    const toggle = document.querySelector('#show-speakers');
+    const scope = root || document.querySelector('#hypertranscript');
+    if (toggle === null || scope === null) return;
+    scope.querySelectorAll('.speaker').forEach((speaker) => {
+      if (toggle.checked === true) {
+        speaker.style.display = '';
+        if (speaker.getAttribute('style') === '') speaker.removeAttribute('style');
+      } else {
+        speaker.style.display = 'none';
+      }
+    });
+  }
+  window.hyperaudioApplySpeakersVisibility = applySpeakersVisibility;
+
   function hyperaudio() {
+    applySpeakersVisibility();
     // Leave a small gap below the navbar when autoscrolling the active paragraph
     // (passed natively as scrollOffset to the 2.5.x options-object constructor).
     // Clears the corner buttons' band (#480) while staying under the
@@ -984,6 +1226,43 @@
                 startsWithSpeaker = true;
               }
 
+              // The span is a label already and the text starts with it
+              // (#792): a word retyped after a speaker label. Deleting the
+              // word took the label's trailing space with it and left the
+              // caret at the label's end, so the typed word went INTO the
+              // label span. Splitting it out below kept the parent's class
+              // and timing, so the word became a second label: bold, untimed,
+              // hidden with Speakers off. Instead the label stays where it
+              // is, with its space back, and the typed text moves into the
+              // next word span: in the reported case the emptied original,
+              // still holding its timing. A span that holds a word already
+              // takes it too, and the split pass divides them.
+              const labelSpan = walker.currentNode.parentNode;
+              if (startsWithSpeaker === true && labelSpan.classList.contains('speaker')) {
+                const typed = walker.currentNode.textContent.replace(regex, '').trim();
+                walker.currentNode.textContent = found[0].trim() + ' ';
+                if (typed === '') { continue; }
+                let next = labelSpan.nextElementSibling;
+                if (!next || !next.hasAttribute('data-m') || next.classList.contains('speaker')) {
+                  next = document.createElement('span');
+                  next.setAttribute('data-m', labelSpan.getAttribute('data-m'));
+                  next.setAttribute('data-d', '0');
+                  labelSpan.after(next);
+                }
+                next.textContent = typed + ' ' + next.textContent.trimStart();
+                speakerChanged = true;
+                if (isTranscriptFocused === true) {
+                  // typing carries on after the moved text
+                  const range = document.createRange();
+                  range.setStart(next.firstChild, typed.length);
+                  range.collapse(true);
+                  const sel = window.getSelection();
+                  sel.removeAllRanges();
+                  sel.addRange(range);
+                }
+                continue;
+              }
+
               walker.currentNode.textContent = walker.currentNode.textContent.replace(regex, '');
 
               let span = document.createElement("span");
@@ -1005,7 +1284,21 @@
                 span.setAttribute("data-m",walker.currentNode.parentNode.getAttribute("data-m"));
                 walker.currentNode.parentNode.before(span);
               } else {
-                let nextStart = walker.currentNode.parentNode.nextElementSibling.getAttribute("data-m");
+                // The label is timed to the speech it introduces: the next
+                // word. At the end of a paragraph that word is in the next
+                // paragraph, and at the end of the transcript there is none,
+                // so the label takes the end of the word it was typed after
+                // (#418). Without this the label was removed and then lost.
+                const parentSpan = walker.currentNode.parentNode;
+                let nextEl = parentSpan.nextElementSibling;
+                if (!nextEl || !nextEl.hasAttribute("data-m")) {
+                  const allSpans = Array.from(rootnode.querySelectorAll("span[data-m]"));
+                  nextEl = allSpans[allSpans.indexOf(parentSpan) + 1] || null;
+                }
+                const nextStart = nextEl
+                  ? nextEl.getAttribute("data-m")
+                  : String((parseInt(parentSpan.getAttribute("data-m"), 10) || 0)
+                    + (parseInt(parentSpan.getAttribute("data-d"), 10) || 0));
                 span.setAttribute("data-m",nextStart);
                 let newSpan = document.createElement("span");
                 newSpan.setAttribute("data-m",nextStart);
@@ -1017,7 +1310,10 @@
                 // set the cursor
                 const range = document.createRange();
                 const sel = window.getSelection();
-                range.setStartBefore(newSpan.nextElementSibling);
+                // just before the next word, so a word typed next stays its
+                // own word; at the end of a paragraph there is none (#418)
+                if (newSpan.nextElementSibling) range.setStartBefore(newSpan.nextElementSibling);
+                else range.setStartAfter(newSpan);
                 range.collapse(true);
                 sel.removeAllRanges();
                 sel.addRange(range);
@@ -1044,12 +1340,17 @@
         // line, two-space indents, data-m before data-d, runtime noise
         // dropped. Replaces the old raw-innerHTML + strip-all-classes regex —
         // which also (wrongly) removed the semantic speaker class.
-        let hypertranscript = typeof serializeTranscriptHtml === 'function'
+        // The HTML download link is built when it is clicked (#734), not on
+        // every settle: serialising a long transcript into a data: URL was a
+        // whole-transcript pass for a link seldom used.
+        const serialized = () => (typeof serializeTranscriptHtml === 'function'
           ? serializeTranscriptHtml(rootnode)
-          : rootnode.innerHTML.replace(/ class=".*?"/g, '');
-        document.querySelector('#download-html').setAttribute('href', 'data:text/html,'+encodeURIComponent(hypertranscript));
+          : rootnode.innerHTML.replace(/ class=".*?"/g, ''));
+        downloadHtmlStale = true;
 
-        if (isTranscriptFocused === true && updateCaptionsFromTranscript === true) {
+        if ((isTranscriptFocused === true || captionsBehindTranscript === true)
+            && updateCaptionsFromTranscript === true) {
+          const hypertranscript = serialized();
           const words = document.querySelectorAll("[data-m]");
           hyperaudioInstance.wordArr = hyperaudioInstance.createWordArray(words);
           hyperaudioInstance.parentElements = hyperaudioInstance.transcript.getElementsByTagName(hyperaudioInstance.parentTag);
@@ -1086,11 +1387,14 @@
         const scopes = validLocal.length === requested.length && validLocal.length > 0
           ? validLocal : [rootnode];
         const captureHistory = scopes.some((scope) => scopeNeedsSanitise(scope));
+        // a local pass names its paragraphs, so history can look at those
+        // alone rather than the whole transcript (#734)
         return mutateTranscript(
           () => sanitise(opts),
           origin || 'sanitise',
           'normalization',
           captureHistory,
+          scopes[0] === rootnode ? null : scopes,
         );
       }
 
@@ -1168,8 +1472,15 @@
           if (global && reconciliation) reconciliation.cancel();
         },
       });
+      // The settle pass costs in proportion to the whole transcript, so on a
+      // long one it waits for a longer pause in typing (#734): 3 s up to
+      // 20k words, then a further second per 10k words, up to 10 s.
+      const settleDelay = () => {
+        const words = rootnode.getElementsByTagName('span').length;
+        return Math.min(10000, 3000 + Math.max(0, Math.round((words - 20000) / 10000)) * 1000);
+      };
       reconciliation = window.createTranscriptMaintenanceQueue({
-        delay: 3000,
+        delay: settleDelay,
         canRun: () => captionMode !== true && imeComposing !== true,
         run: (origin) => {
           maintenance.cancel();
@@ -1224,22 +1535,35 @@
         'download-srt': '.srt',
         'download-html': '.html',
       };
+      // The markup's own name is kept on each link the FIRST time through, so
+      // an untitled project gets it back. This block runs again on every
+      // hyperaudioInit, by which time the links carry the previous project's
+      // title; reading the attribute here recorded that as the default, and
+      // a return on '' left it there. Same once-only guard for the listeners.
+      Object.keys(DOWNLOAD_SUFFIX).forEach((id) => {
+        const link = document.getElementById(id);
+        if (link !== null && !link.dataset.markupName) {
+          link.dataset.markupName = link.getAttribute('download') || ('hyperaudio' + DOWNLOAD_SUFFIX[id]);
+        }
+      });
       const nameDownloadLinks = () => {
         const save = window.HyperaudioSave;
         const title = save && typeof save.getProjectTitle === 'function' ? save.getProjectTitle() : '';
         const base = typeof window.safeExportName === 'function' ? window.safeExportName(title, '') : '';
-        if (base === '') return;   // untitled: leave the name the markup gives
         Object.keys(DOWNLOAD_SUFFIX).forEach((id) => {
           const link = document.getElementById(id);
-          if (link !== null) link.setAttribute('download', base + DOWNLOAD_SUFFIX[id]);
+          if (link !== null) link.setAttribute('download', base === '' ? link.dataset.markupName : base + DOWNLOAD_SUFFIX[id]);
         });
       };
       // on the way out, and whenever the library moves, so a rename lands
-      Object.keys(DOWNLOAD_SUFFIX).forEach((id) => {
-        const link = document.getElementById(id);
-        if (link !== null) link.addEventListener('click', nameDownloadLinks);
-      });
-      document.addEventListener('hyperaudioLibraryChanged', nameDownloadLinks);
+      if (!document.body.dataset.downloadNamesWired) {
+        document.body.dataset.downloadNamesWired = '1';
+        Object.keys(DOWNLOAD_SUFFIX).forEach((id) => {
+          const link = document.getElementById(id);
+          if (link !== null) link.addEventListener('click', nameDownloadLinks);
+        });
+        document.addEventListener('hyperaudioLibraryChanged', nameDownloadLinks);
+      }
       nameDownloadLinks();
 
       // Both caption links took their address from the two caption WRITERS
@@ -1364,81 +1688,75 @@
 
     sanitisationCheck();
 
-    const videoElement = document.querySelector("#hyperplayer");
-    let sidebarOpen = true;
-
-    document.querySelector('#sidebar-toggle').addEventListener('click', (e) => {
-
-      if (sidebarOpen === true) {
-        document.querySelector('.holder').style.left = 0;
-        document.querySelector('.main-panel').style.left = 0;
-        document.querySelector('.transcript-holder').style.left = '16px';
-        // slide the side panel off-screen too — otherwise it lingers
-        // underneath and the video peeks through the 8px gap above the
-        // floating transcript card (#375)
-        document.querySelector('.side-panel').style.left = '-400px';
-        document.querySelector('#sidebar-close-icon').style.display = "none";
-        document.querySelector('#sidebar-open-icon').style.display = "block";
-        sidebarOpen = false;
-      } else {
-        document.querySelector('.holder').style.left = "400px";
-        document.querySelector('.main-panel').style.left = "400px";
-        document.querySelector('.transcript-holder').style.left = "400px";
-        document.querySelector('.side-panel').style.left = '0px';
-        document.querySelector('#sidebar-close-icon').style.display = "block";
-        document.querySelector('#sidebar-open-icon').style.display = "none";
-        sidebarOpen = true;
-      }
-
-      document.querySelector('#sidebar-toggle').setAttribute('aria-pressed', String(sidebarOpen));
-      // lets the CSS align the navbar's leading edge with the transcript card,
-      // whose left gutter differs between the open and collapsed layouts
-      document.body.classList.toggle('sidebar-collapsed', sidebarOpen === false);
-
-      if(
-        document.pictureInPictureEnabled &&
-        !videoElement.disablePictureInPicture) {
-        try {
-          if (sidebarOpen === false) {
-            videoElement.requestPictureInPicture();
-          } else {
-            document.exitPictureInPicture();
-          }
-        } catch(err) {
-            console.error(err);
-        }
-      }
-    });
-
-    // On small screens the same button opens the Recents drawer instead
-    // (responsive.js intercepts the click), so when the layout returns to
-    // desktop restore aria-pressed to the desktop sidebar state.
-    window.matchMedia('(max-width: 948px)').addEventListener('change', (ev) => {
-      if (!ev.matches) {
-        document.querySelector('#sidebar-toggle').setAttribute('aria-pressed', String(sidebarOpen));
-      }
-    });
-
     let showSpeakers = document.querySelector('#show-speakers');
 
-    showSpeakers.addEventListener('change', function(e) {
-      let speakers = document.querySelectorAll('.speaker');
-      if (showSpeakers.checked === true) {
-        speakers.forEach((speaker) => {
-          //speaker.style.display = "inline";
-          speaker.removeAttribute("style");
-        });
-      } else {
-        speakers.forEach((speaker) => {
-          speaker.style.display = "none";
-        });
-      }
+    showSpeakers.addEventListener('change', function () {
+      applySpeakersVisibility();
     });
   }
 
   // (Removed the old ≤480px hack that cloned #hyperplayer into .transcript-holder
   // and deleted the original — the responsive layout (#349) now keeps the player
   // in its pinned pane, so moving it into the transcript broke both.)
+
+  // The sidebar button, bound once. It was bound inside hyperaudio(), which
+  // runs on every transcript load, so each load added a copy with its own
+  // idea of whether the sidebar was open, and with the sidebar closed one
+  // copy opened it and another closed it again in the same click.
+  const videoElement = document.querySelector("#hyperplayer");
+  let sidebarOpen = true;
+
+  document.querySelector('#sidebar-toggle').addEventListener('click', (e) => {
+
+    if (sidebarOpen === true) {
+      document.querySelector('.holder').style.left = 0;
+      document.querySelector('.main-panel').style.left = 0;
+      document.querySelector('.transcript-holder').style.left = '16px';
+      // slide the side panel off-screen too — otherwise it lingers
+      // underneath and the video peeks through the 8px gap above the
+      // floating transcript card (#375)
+      document.querySelector('.side-panel').style.left = '-400px';
+      document.querySelector('#sidebar-close-icon').style.display = "none";
+      document.querySelector('#sidebar-open-icon').style.display = "block";
+      sidebarOpen = false;
+    } else {
+      document.querySelector('.holder').style.left = "400px";
+      document.querySelector('.main-panel').style.left = "400px";
+      document.querySelector('.transcript-holder').style.left = "400px";
+      document.querySelector('.side-panel').style.left = '0px';
+      document.querySelector('#sidebar-close-icon').style.display = "block";
+      document.querySelector('#sidebar-open-icon').style.display = "none";
+      sidebarOpen = true;
+    }
+
+    document.querySelector('#sidebar-toggle').setAttribute('aria-pressed', String(sidebarOpen));
+    // lets the CSS align the navbar's leading edge with the transcript card,
+    // whose left gutter differs between the open and collapsed layouts
+    document.body.classList.toggle('sidebar-collapsed', sidebarOpen === false);
+
+    if(
+      document.pictureInPictureEnabled &&
+      !videoElement.disablePictureInPicture) {
+      try {
+        if (sidebarOpen === false) {
+          videoElement.requestPictureInPicture();
+        } else {
+          document.exitPictureInPicture();
+        }
+      } catch(err) {
+          console.error(err);
+      }
+    }
+  });
+
+  // On small screens the same button opens the Recents drawer instead
+  // (responsive.js intercepts the click), so when the layout returns to
+  // desktop restore aria-pressed to the desktop sidebar state.
+  window.matchMedia('(max-width: 948px)').addEventListener('change', (ev) => {
+    if (!ev.matches) {
+      document.querySelector('#sidebar-toggle').setAttribute('aria-pressed', String(sidebarOpen));
+    }
+  });
 
   hyperaudio();
 
@@ -1647,6 +1965,7 @@
   };
 
   function generateCaptionsFromTranscript(hypertranscript, sourceMedia, track) {
+    captionsBehindTranscript = false;
     const cap1 = caption();
     // one route for both views: the only difference was which transcript to
     // read, and that is what captionSourceWithoutStruckWords answers

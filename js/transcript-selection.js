@@ -1,8 +1,8 @@
 /**
  * transcript-selection.js
  * (C) The Hyperaudio Project
- * @version 1.3.27 — last changed in release 1.3.27
- * @license MIT
+ * @version 1.3.45 — last changed in release 1.3.45
+ * @license AGPL-3.0-only
  *
  * What is selected in the transcript, as a stretch of media — for anything
  * that acts on "the selection" from a dialog: exporting a clip (#689), and
@@ -22,10 +22,36 @@
  * A word counts when some of its text is selected, not merely its edge.
  * Speaker labels are not words. Remove this file and every dialog simply
  * offers no selection.
+ *
+ * The native selection collapses the moment a dialog is used, so when the
+ * dialog closes the remembered words are shown as selected again (#732):
+ * a mark of our own on each word, drawn like the selection, which a dialog
+ * asks for with show(). It is a selection for the dialogs' purposes, since
+ * they read the record it is drawn from, and it goes the way a selection
+ * would: a new selection, a click in the transcript, or an edit.
  */
 (function () {
   const PAD = 0.1;   // seconds either side, so no word is clipped at its edge
+  const MARK = 'transcript-selected';
   let last = null;
+
+  function hide() {
+    document.querySelectorAll('.' + MARK).forEach((el) => el.classList.remove(MARK));
+  }
+  // The selection used up, as a native one is by an edit or a strike: gone,
+  // and no longer offered by a dialog either.
+  function forget() {
+    last = null;
+    hide();
+  }
+  // Show the remembered selection as selected, when there is one on screen.
+  // Returns whether anything was shown.
+  function show() {
+    hide();
+    const selected = words();
+    selected.forEach((el) => el.classList.add(MARK));
+    return selected.length > 0;
+  }
 
   document.addEventListener('selectionchange', () => {
     const sel = window.getSelection();
@@ -33,11 +59,25 @@
     if (sel === null || sel.rangeCount === 0 || ht === null) return;
     const range = sel.getRangeAt(0);
     if (range.collapsed) {
-      if (ht.contains(range.startContainer)) last = null;   // a click in the transcript
+      if (ht.contains(range.startContainer)) { last = null; hide(); }   // a click in the transcript
       return;
     }
-    if (range.intersectsNode(ht)) last = range.cloneRange();
+    if (range.intersectsNode(ht)) {
+      // a different selection: the real one shows now. The same one again
+      // (the native selection is still alive when a dialog opens) keeps the mark.
+      const same = last !== null && last.startContainer.isConnected && last.endContainer.isConnected
+        && range.compareBoundaryPoints(Range.START_TO_START, last) === 0
+        && range.compareBoundaryPoints(Range.END_TO_END, last) === 0;
+      last = range.cloneRange();
+      if (!same) hide();
+    }
   });
+  // an edit is a selection gone, as it would be natively: forgotten, not
+  // only hidden, or the next export still offered the old range
+  document.addEventListener('input', (e) => {
+    const ht = document.getElementById('hypertranscript');
+    if (ht !== null && e.target && ht.contains(e.target)) forget();
+  }, true);
 
   // The word spans of the remembered selection, in order, or [] when there
   // is none or it no longer belongs to the transcript on screen.
@@ -74,5 +114,12 @@
     return { from, to, start: Math.max(0, from - PAD), end: Math.min(cap, to + PAD) };
   }
 
-  window.TranscriptSelection = Object.freeze({ words, range, PAD });
+  // A selection of one word is slight (#776): a double-click, or a click that
+  // dragged a little, as often as a choice. It is offered, since a one-word
+  // clip has its uses, but nothing chooses it or measures it unasked.
+  function slight() {
+    return words().length === 1;
+  }
+
+  window.TranscriptSelection = Object.freeze({ words, range, show, hide, forget, slight, PAD, MARK });
 })();

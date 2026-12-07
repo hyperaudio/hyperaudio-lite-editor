@@ -140,8 +140,8 @@ test('every engine reports what it really ran, and the local ones name their wor
     assert.match(src, /parameters:/, `${file} reports no parameters`);
     assert.doesNotMatch(src, /parameters:[^;]*(apiKey|token|Authorization)/i, `${file} puts a credential in its parameters`);
   });
-  // the jsDelivr release (transformers@4.2.0), or a vendored build that
-  // carries a patch (vendor/transformers-4.2.0-pr1755.min.js → 4.2.0+pr1755)
+  // the jsDelivr release (transformers@4.3.1), or a vendored build that
+  // carries a patch (vendor/transformers-4.3.1-pr1755.min.js → 4.3.1+pr1755)
   const worker = read('whisper.worker.js');
   const cdn = /from "[^"]*transformers@([0-9.]+)/.exec(worker);
   const vendored = /from "[^"]*vendor\/transformers-([0-9.]+?)(?:-(pr[0-9]+))?\.min\.js"/.exec(worker);
@@ -150,7 +150,16 @@ test('every engine reports what it really ran, and the local ones name their wor
   assert.match(read('hyperaudio-lite-editor-whisper.js'), new RegExp(`engineVersion: '${whisperRuntime.replace(/[.+]/g, '\\$&')}'`));
   const ortRuntime = /onnxruntime-web@([0-9.]+)/.exec(read('parakeet.worker.js'))[1];
   assert.match(read('hyperaudio-lite-editor-parakeet-local.js'), new RegExp(`engineVersion: "${ortRuntime.replace(/\./g, '\\.')}"`));
-  assert.match(read('parakeet.worker.js'), /istupakov\/parakeet-tdt-0\.6b-v3-onnx/);
+  // the local Parakeet client's model table names the exports the worker
+  // downloads (#785): every modelId it can record is a repository the
+  // worker's MODEL_SETS fetches from, and both models are there
+  const parakeetWorker = read('parakeet.worker.js');
+  const parakeetClient = read('hyperaudio-lite-editor-parakeet-local.js');
+  const clientModelIds = [...parakeetClient.matchAll(/modelId: "([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(clientModelIds, ['istupakov/parakeet-tdt-0.6b-v3-onnx', 'Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx']);
+  clientModelIds.forEach((id) => assert.ok(parakeetWorker.includes(`${id}/resolve/main/`), `${id} is not a worker model`));
+  const clientValues = [...parakeetClient.matchAll(/\{ value: "([^"]+)"/g)].map((m) => m[1]);
+  clientValues.forEach((id) => assert.ok(parakeetWorker.includes(`"${id}": {`), `${id} is not in the worker's MODEL_SETS`));
 });
 
 test('a checksum that is left out says why, in the entry itself', async () => {
@@ -191,21 +200,32 @@ test('the block carries the seven strongly recommended elements, in FADGI order'
     'Title: An interview',
     'File Creator: Hyperaudio Lite Editor 1.3.22',
     'File Creation Date: 2026-09-22',
-    'Origin History: Transcribed by transformers.js (onnx-community/whisper-small.en_timestamped); corrected in Hyperaudio Lite Editor.',
-    'Local Usage Element: [tpme] cpb-aacip-123-tpme-20260922-093000.json; [human review] partially-corrected',
+    // version 2.0 (#854): each step its own line, and local elements with an underscore
+    'Origin History: Transcribed by transformers.js (onnx-community/whisper-small.en_timestamped).',
+    'Origin History: Corrected in Hyperaudio Lite Editor.',
+    '_TPME Sidecar: cpb-aacip-123-tpme-20260922-093000.json',
+    '_Human Review Level: partially-corrected',
   ]);
+});
+
+test('a value cannot end the comment block or break it (#854)', () => {
+  const lines = tpme.fadgiLines(Object.assign(FADGI_STATE(), { title: 'Part 1 --> Part 2\u00A0: notes\n\nmore --->' }));
+  assert.ok(lines.includes('Title: Part 1 -> Part 2 : notes more ->'), lines.join('\n'));
+  assert.ok(lines.every((l) => l !== '' && !l.includes('-->') && !l.includes('\u00A0')));
 });
 
 test('what is not known is left out rather than written empty', () => {
   const lines = tpme.fadgiLines(Object.assign(FADGI_STATE(), { country: '', provider: '', provenance: null, imported: [], edited: null, title: '', sidecarName: '', reviewLevelUsed: '' }));
-  assert.ok(!lines.some((l) => /^(Responsible Party|Origin History|Local Usage Element|Title):/.test(l)), lines.join('\n'));
+  assert.ok(!lines.some((l) => /^(Responsible Party|Origin History|_TPME Sidecar|_Human Review Level|Title):/.test(l)), lines.join('\n'));
   assert.ok(lines.includes('Type: caption'));
   // a provider with no country is written on its own, not as ", Example Archive"
   assert.ok(tpme.fadgiLines(Object.assign(FADGI_STATE(), { country: '' })).includes('Responsible Party: Example Archive'));
 });
 
 test('language is written as ISO 639-3, for every code the engines offer', () => {
-  const offered = ['en', 'en-US', 'en-GB', 'es', 'es-419', 'fr', 'fr-CA', 'de', 'hi', 'hi-Latn', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'pt-BR', 'ru', 'sv', 'tr', 'uk', 'zh', 'zh-CN', 'da', 'id', 'no', 'ta'];
+  const offered = ['en', 'en-US', 'en-GB', 'es', 'es-419', 'fr', 'fr-CA', 'de', 'hi', 'hi-Latn', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'pt-BR', 'ru', 'sv', 'tr', 'uk', 'zh', 'zh-CN', 'da', 'id', 'no', 'ta',
+    // the Hugging Face tab's lists (#777)
+    'af', 'bn', 'bg', 'ca', 'hr', 'cs', 'et', 'fi', 'gl', 'el', 'he', 'hu', 'is', 'lv', 'lt', 'mk', 'ms', 'mt', 'mr', 'fa', 'ro', 'sr', 'sk', 'sl', 'sw', 'tl', 'te', 'th', 'ur', 'vi', 'cy'];
   offered.forEach((tag) => assert.match(tpme.iso639_3(tag), /^[a-z]{3}$/, tag));
   assert.equal(tpme.iso639_3('en-GB'), 'eng');
   assert.equal(tpme.iso639_3('eng'), 'eng');       // already three letters
@@ -213,17 +233,25 @@ test('language is written as ISO 639-3, for every code the engines offer', () =>
   assert.equal(tpme.iso639_3(''), '');
 });
 
-test('the block goes after the WEBVTT line and before the first cue, once', () => {
+test('the block is a NOTE block after the header and before the first cue, once (#854)', () => {
   const vtt = 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nfirst\n';
   const out = tpme.embedFadgi(vtt, FADGI_STATE());
-  assert.ok(out.startsWith('WEBVTT\nType: caption\nLanguage: eng\n'));
-  assert.ok(out.endsWith('File Creation Date: 2026-09-22\nOrigin History: Transcribed by transformers.js (onnx-community/whisper-small.en_timestamped); corrected in Hyperaudio Lite Editor.\nLocal Usage Element: [tpme] cpb-aacip-123-tpme-20260922-093000.json; [human review] partially-corrected\n\n00:00:01.000 --> 00:00:03.000\nfirst\n'));
+  assert.ok(out.startsWith('WEBVTT\n\nNOTE\nType: caption\nLanguage: eng\n'), out);
+  assert.ok(out.endsWith('File Creation Date: 2026-09-22\nOrigin History: Transcribed by transformers.js (onnx-community/whisper-small.en_timestamped).\nOrigin History: Corrected in Hyperaudio Lite Editor.\n_TPME Sidecar: cpb-aacip-123-tpme-20260922-093000.json\n_Human Review Level: partially-corrected\n\n00:00:01.000 --> 00:00:03.000\nfirst\n'), out);
   assert.equal(tpme.embedFadgi(out, FADGI_STATE()), out);               // not twice
   assert.equal(tpme.embedFadgi('not a vtt', FADGI_STATE()), 'not a vtt');
-  // CRLF files keep their line endings; a header comment on the WEBVTT line is kept
-  const crlf = tpme.embedFadgi('WEBVTT - kind: captions\r\n\r\n00:00:01.000 --> 00:00:03.000\r\nfirst\r\n', FADGI_STATE());
-  assert.ok(crlf.startsWith('WEBVTT - kind: captions\r\nType: caption\r\n'));
-  assert.ok(!crlf.includes('\n\n') || crlf.includes('\r\n\r\n'));
+  // a file carrying a version 1.0 block is not given a second one either
+  const v1 = 'WEBVTT\nType: caption\nFile Creator: Hyperaudio Lite Editor 1.3.55\n\n00:00:01.000 --> 00:00:03.000\nfirst\n';
+  assert.equal(tpme.embedFadgi(v1, FADGI_STATE()), v1);
+  // a NOTE after the first cue is someone's comment, not a block
+  assert.equal(tpme.hasFadgiBlock(vtt + '\nNOTE\nFile Creator: someone\n'), false);
+  // CRLF files keep their line endings; a header comment on the WEBVTT line, and header lines, are kept
+  const crlf = tpme.embedFadgi('WEBVTT - kind: captions\r\nX-Note: kept\r\n\r\n00:00:01.000 --> 00:00:03.000\r\nfirst\r\n', FADGI_STATE());
+  assert.ok(crlf.startsWith('WEBVTT - kind: captions\r\nX-Note: kept\r\n\r\nNOTE\r\nType: caption\r\n'), JSON.stringify(crlf));
+  assert.ok(!/[^\r]\n/.test(crlf));
+  // before a STYLE block, which must itself come before the first cue
+  const styled = tpme.embedFadgi('WEBVTT\n\nSTYLE\n::cue {}\n\n00:00:01.000 --> 00:00:03.000\nfirst\n', FADGI_STATE());
+  assert.ok(styled.indexOf('NOTE\n') < styled.indexOf('STYLE\n'));
   // a value with a line break inside it stays on one line
   const multi = tpme.fadgiLines(Object.assign(FADGI_STATE(), { title: 'Two\nlines' }));
   assert.ok(multi.includes('Title: Two lines'));

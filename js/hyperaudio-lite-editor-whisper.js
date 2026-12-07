@@ -1,8 +1,8 @@
 /**
  * hyperaudio-lite-editor-whisper.js
  * (C) The Hyperaudio Project
- * @version 1.3.25 — last changed in release 1.3.25
- * @license MIT
+ * @version 1.3.59 — last changed in release 1.3.59
+ * @license AGPL-3.0-only
  */
 
 // Where this engine keeps its downloaded models (#615), so Settings can size
@@ -84,12 +84,29 @@ function loadWhisperClient(modal, workerBaseUrl) {
   const languageSelectionInput = document.getElementById("whisper-language");
   const videoPlayer = document.getElementById("hyperplayer");
 
+  // The language menu groups Whisper's languages by its published FLEURS
+  // error rates (#811). A language from the Lower accuracy group shows a note
+  // under the menu. The remembered language is restored without a change
+  // event (transcribe-prefs.js), so the note is also checked when the
+  // Transcribe dialog opens.
+  const languageNote = document.getElementById("whisper-language-note");
+  const showLanguageNote = () => {
+    if (languageSelectionInput === null || languageNote === null) return;
+    const chosen = languageSelectionInput.selectedOptions[0];
+    languageNote.hidden = !(chosen && chosen.closest("optgroup[data-low-accuracy]"));
+  };
+  if (languageSelectionInput !== null) languageSelectionInput.addEventListener("change", showLanguageNote);
+  document.addEventListener("change", (e) => {
+    if (e.target && e.target.id === "transcribe-modal" && e.target.checked) showLanguageNote();
+  });
+  showLanguageNote();
+
 
   if (workerBaseUrl === undefined || workerBaseUrl === null) {
     workerBaseUrl = "./";
   }
 
-  const whisperWorkerPath = workerBaseUrl + "js/whisper.worker.js?v=1.3.25";
+  const whisperWorkerPath = workerBaseUrl + "js/whisper.worker.js?v=1.3.44";
 
   // Turbo is WebGPU-only (#461): neither of its quantised variants loads on
   // the WASM runtime, so without a usable GPU the worker refuses it. Grey the
@@ -230,7 +247,7 @@ function loadWhisperClient(modal, workerBaseUrl) {
           break;
         case "error":
           scheduleWorkerRetirement();
-          handleError(data.message);
+          handleError(data.message, data.stage);
           break;
       }
     };
@@ -320,20 +337,45 @@ function loadWhisperClient(modal, workerBaseUrl) {
     }
   }
 
+  // each step has its own clock (#838): the time shown while transcribing
+  // used to include the model download, which on a first run can take
+  // minutes. A step is the message up to its "…", so a percentage that moves
+  // keeps the clock running.
+  const stepOf = (message) => String(message).split("…")[0];
   function updateLoadingMessage(message) {
+    if (stepOf(message) !== stepOf(progressMessage)) progressStart = Date.now();
     progressMessage = message;
     renderLoadingMessage();
   }
 
-  function handleError(message) {
+  // The advice fits the step that failed (#763): the media could not be read
+  // (the message says why), the model could not be downloaded (the files come
+  // from Hugging Face on first use, and a refused or lost connection shows as
+  // "Failed to fetch"), the model could not be loaded, or inference failed.
+  function adviceFor(stage, message) {
+    if (stage === "media") return "";
+    if (stage === "load") {
+      return /fetch|network|HTTP|status/i.test(String(message || ""))
+        ? "The model could not be downloaded. Check your connection and try again later."
+        : "The model could not be loaded. Try a smaller model or reload the page.";
+    }
+    return "Try a smaller model or reload the page.";
+  }
+
+  function handleError(message, stage) {
     stopProgressClock();
     if (typeof setTranscriptBusy === "function") {
       setTranscriptBusy(false);
     }
     console.error("Whisper error: " + message);
-    const detail = message ? '<br/><span style="font-size:80%; opacity:0.7">'+String(message).slice(0, 200)+'</span>' : '';
+    const advice = adviceFor(stage, message);
+    // the error's own words, as text: a message can carry text from a file or
+    // a playlist, and is never markup
+    const detailText = String(message).slice(0, 200)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const detail = message ? '<br/><span style="font-size:80%; opacity:0.7">'+detailText+'</span>' : '';
     showTranscriptNotice(
-      '<div class="vertically-centre"><img src="'+errorSvg+'" width="50" alt="error" style="margin: auto; display: block;"><br/><center>Sorry.<br/>Transcription failed.<br/>Try a smaller model or reload the page.'+detail+'</center></div>');
+      '<div class="vertically-centre"><img src="'+errorSvg+'" width="50" alt="error" style="margin: auto; display: block;"><br/><center>Sorry.<br/>Transcription failed.'+(advice ? '<br/>' + advice : '')+detail+'</center></div>');
   }
 
   function handleInferenceDone(results) {
@@ -341,46 +383,20 @@ function loadWhisperClient(modal, workerBaseUrl) {
     if (typeof setTranscriptBusy === "function") {
       setTranscriptBusy(false);
     }
-    videoPlayer.currentTime = 0;
 
-    let hypertranscript = "";
-    let sentences = 0;
-    let lastWord = "";
-
-    results.output.chunks.forEach((word) => {
-
-      // whisper marks word boundaries with a leading space on the text
-      const text = word.text.trim();
-
-      // ignore empty text and text with square brackets - usually contains things like [BLANK _AUDIO]
-      if (text.length > 0 && text.indexOf("[") < 0  && text.indexOf("]") < 0) {
-        let start = Math.floor(word.timestamp[0]*1000);
-        let end = word.timestamp[1] ?? (word.timestamp[0] + 0.5);
-        let duration = Math.max(0, Math.floor((end*1000)-1) - start);
-        let wordCapitalised = false;
-
-        if (Array.from(text)[0].toUpperCase() === Array.from(text)[0]){
-          wordCapitalised = true;
-        }
-
-        if (wordCapitalised === true && lastWord.endsWith(".") ){
-          sentences += 1;
-        }
-
-        lastWord = text;
-
-        // new para every 5 sentences
-        if (sentences % 5 === 0 && sentences !== 0) {
-          hypertranscript += "\n  </p>\n  <p>\n";
-          sentences = 0;
-        }
-
-        hypertranscript += `<span data-m='${start}' data-d='${duration}'>${text} </span>\n`;
-      }
-    });
-
+    // the pipeline's chunks as the transcript: js/converters/whisper.js (#751)
+    const converted = window.HyperaudioConverters.whisper(results.output);
+    const html = jsonToHTML({ words: converted.words, paragraphs: converted.paragraphs });
+    // finished while another project is open: it goes to Recents, and the screen stays where it is (#715)
+    if (typeof window.hyperaudioKeepTranscription === 'function' && window.hyperaudioKeepTranscription({ html })) {
+      return;
+    }
+    // back to the start, only when it has left it: a move to where it already
+    // is still counts as a seek, and after a seek a video shows its current
+    // frame, often black, instead of its poster (#828)
+    if (videoPlayer.currentTime !== 0) videoPlayer.currentTime = 0;
     const resultsContainer = document.getElementById("hypertranscript");
-    resultsContainer.innerHTML = "<article>\n <section>\n  <p>\n" + hypertranscript + "  </p>\n </section>\n</article>\n";
+    resultsContainer.innerHTML = html;
 
     const initEvent = new CustomEvent('hyperaudioInit');
     document.dispatchEvent(initEvent);
@@ -438,25 +454,35 @@ function loadWhisperClient(modal, workerBaseUrl) {
       modelId: model_name,
       parameters: { model: model_name, language: language || 'auto', word_timestamps: true },
       runtime: 'transformers.js',
-      engineVersion: '4.2.0+pr1755',
+      engineVersion: '4.3.1+pr1755',
     };
 
     if (!useUrl) {
       videoPlayer.src = URL.createObjectURL(file);
+    } else {
+      // The URL goes on the player NOW, before the busy signal, as the cloud
+      // engines do (#643): the save module captures what is being transcribed
+      // at that signal. With the previous project's media still on the player,
+      // the new project was named after that media and saved with its file.
+      // readAudioFromUrl attaches the URL properly once it is classified
+      // (plain or HLS), so playback and click-to-seek are as before.
+      if (typeof detachHls === "function") detachHls(videoPlayer);
+      videoPlayer.src = mediaUrl;
     }
-    // for a URL, playback is set up inside readAudioFromUrl once the source is
-    // classified (HLS vs plain), so click-to-seek works after transcription.
 
     if (document.querySelector('#transcribe-dialog') !== null){
       document.querySelector('#transcribe-dialog').close();
     }
 
     const loadingMessageContainer = document.getElementById("hypertranscript");
-    showTranscriptNotice('<div class="vertically-centre"><center class="transcribing-msg">Preparing model…</center><br/><img src="'+transcribingSvg+'" width="50" alt="transcribing" style="margin: auto; display: block;"></div>');
+    // the URL is read before the model is touched, and a host that is slow or
+    // dead holds this step (#762): the notice says which step it is
+    const firstStep = useUrl ? "Reading the media from the URL…" : "Preparing model…";
+    showTranscriptNotice('<div class="vertically-centre"><center class="transcribing-msg">' + firstStep + '</center><br/><img src="'+transcribingSvg+'" width="50" alt="transcribing" style="margin: auto; display: block;"></div>');
     if (typeof setTranscriptBusy === "function") {
       setTranscriptBusy(true);
     }
-    progressMessage = "Preparing model…";
+    progressMessage = firstStep;
     startProgressClock();
 
     let audio;
@@ -468,7 +494,7 @@ function loadWhisperClient(modal, workerBaseUrl) {
         : await decodeToMono16k(file);
     } catch (e) {
       console.error(e);
-      handleError(useUrl ? (e.message || "Could not load audio from the URL.") : "Could not decode the media file.");
+      handleError(useUrl ? (e.message || "Could not load audio from the URL.") : "Could not decode the media file.", "media");
       return;
     }
 

@@ -1,12 +1,53 @@
 /**
  * hyperaudio-lite-editor-export.js
  * (C) The Hyperaudio Project
- * @version 1.3.25 — last changed in release 1.3.25
- * @license MIT
+ * @version 1.3.59 — last changed in release 1.3.59
+ * @license AGPL-3.0-only
  *
  * Export/import custom elements: transcript downloads and the Deepgram JSON,
  * SRT and WebVTT import dialogs.
  */
+
+// What goes on the player for a media file chosen in an import dialog. A host
+// that keeps the media itself may name its own URL for the file through
+// window.hyperaudioMediaUrl, answered by the save module only on a scheme the
+// host declared, and the project is then a link to the host's copy rather
+// than a copy in the editor's storage (#781). Otherwise, and in the browser, a blob
+// URL as always.
+function mediaSrcFor(file) {
+  const save = window.HyperaudioSave;
+  const host = save && typeof save.hostMediaUrl === 'function' ? save.hostMediaUrl(file) : null;
+  return host || URL.createObjectURL(file);
+}
+
+// A caption file chosen in an import dialog is checked before anything
+// happens: the media box and the caption box are easy to swap, and a video
+// read as captions filled the transcript with thousands of garbage words.
+// Only the start of the file is read, so a large video costs nothing.
+async function captionFileProblem(file, kind) {
+  const name = kind === 'vtt' ? 'WebVTT' : 'SRT';
+  if (!file) return 'Choose a ' + name + ' file to import.';
+  const head = (await file.slice(0, 512).text()).replace(/^\uFEFF/, '').trimStart();
+  const ok = kind === 'vtt'
+    ? /^WEBVTT(?:[ \t\r\n]|$)/.test(head)
+    : /^\d+[ \t]*\r?\n[ \t]*\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}[ \t]*-->/.test(head);
+  if (ok) return null;
+  const media = /^(audio|video)\//.test(file.type || '');
+  return '“' + file.name + '” isn’t ' + (kind === 'vtt' ? 'a WebVTT' : 'an SRT') + ' file, so nothing was imported.'
+    + (media ? ' It looks like a media file: choose it in the media box instead.' : '');
+}
+
+async function refuseImport(message) {
+  const save = window.HyperaudioSave;
+  if (save && typeof save.dialog === 'function') {
+    await save.dialog(message, { title: 'Import', warning: true, cancelButton: false, confirmLabel: 'OK' });
+  }
+}
+
+// The captions as a data: address, which is what the project saves its
+// captions from. A blob: address played, but the file's captions were never
+// saved, and came back rebuilt from the transcript.
+const captionDataUrl = (vtt) => 'data:text/vtt,' + encodeURIComponent(vtt);
 
 class ExportJson extends HTMLElement {
 
@@ -14,8 +55,13 @@ class ExportJson extends HTMLElement {
     super();
   }
 
+  // The Captions view takes the transcript off the page and keeps a copy for
+  // the way back, which is what is read there (#884)
   exportJson() {
-    downloadJson(htmlToJson(document.getElementById('hypertranscript')));
+    const root = typeof window.currentTranscriptRoot === 'function'
+      ? window.currentTranscriptRoot() : document.getElementById('hypertranscript');
+    if (root === null) return;
+    downloadJson(htmlToJson(root));
   }
 
   connectedCallback() {
@@ -26,6 +72,44 @@ class ExportJson extends HTMLElement {
 }
 
 customElements.define('export-json', ExportJson);
+
+// A file that is not what an import expects (#766) is refused before anything
+// on screen is touched: the open project's transcript, player and selection
+// stay as they are, and the word goes above Recents. An import used to paint
+// whatever it was given, and a file with no words in it left a blank screen
+// under the previous project's name.
+function rejectImport(message) {
+  if (typeof window.showRecentsNotice === 'function') {
+    window.showRecentsNotice(message);
+  } else {
+    alert(message);
+  }
+}
+
+// What the editor's own export writes: an object with timed words in it
+function isHyperaudioTranscript(data) {
+  return data !== null && typeof data === 'object' && !Array.isArray(data)
+    && Array.isArray(data.words) && data.words.length > 0;
+}
+
+// A Deepgram response with words in its first channel
+function isDeepgramResponse(data) {
+  try {
+    const words = data.results.channels[0].alternatives[0].words;
+    return Array.isArray(words) && words.length > 0;
+  } catch (e) {
+    return false;
+  }
+}
+
+function parseImportedJson(text, filename) {
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    rejectImport('“' + filename + '” is not valid JSON.');
+    return undefined;
+  }
+}
 
 class ImportJson extends HTMLElement {
 
@@ -43,25 +127,41 @@ class ImportJson extends HTMLElement {
       const file = event.target.files[0];
       const reader = new FileReader();
       reader.addEventListener('load', (event) => {
-        const jsonData = JSON.parse(event.target.result);
-        // transform json object in html
-        let hypertranscript = document.getElementById('hypertranscript');
+        const jsonData = parseImportedJson(event.target.result, file.name);
+        if (jsonData === undefined) return;
+        if (!isHyperaudioTranscript(jsonData)) {
+          rejectImport('“' + file.name + '” is not a Hyperaudio JSON transcript.');
+          return;
+        }
+        // The new transcript is written into the Transcript view, which the
+        // Captions view takes off the page (#884). The switch waits until the
+        // file has passed, so a refused file leaves the view as it was.
+        const backToTranscript = document.getElementById('transcript-editor-btn');
+        if (backToTranscript !== null) backToTranscript.click();
+        const hypertranscript = document.getElementById('hypertranscript');
 
         if (hypertranscript === null) {
-          alert("Currently you can only import JSON from the Transcript View.");
+          rejectImport('The transcript could not be replaced.');
         } else {
           if (typeof window.clearPendingTranscription === 'function') window.clearPendingTranscription();
           hypertranscript.innerHTML = jsonToHtml(jsonData);
+          // The file's own media URL, or none: the player is cleared, so the
+          // new project is born without the previous project's media (#757).
           const mediaUrl = jsonData.sections && jsonData.sections[0] && jsonData.sections[0].mediaUrl;
+          const player = document.querySelector("#hyperplayer");
           if (mediaUrl) {
-            document.querySelector("#hyperplayer").src = mediaUrl;
+            player.src = mediaUrl;
+          } else {
+            player.removeAttribute('src');
+            player.load();
           }
+          // The birth, once the transcript and the player hold the import. It
+          // was dispatched before the file had been read, so the new project
+          // was born from the previous transcript and media.
+          document.dispatchEvent(new CustomEvent('hyperaudioInit'));
         }
       });
-      if (hypertranscript !== null) {
-        reader.readAsText(file);
-        document.dispatchEvent(new CustomEvent('hyperaudioInit'));
-      }
+      reader.readAsText(file);
     });
     fileInput.click();
   }
@@ -92,31 +192,46 @@ class ImportDeepgramJson extends HTMLElement {
   }
 
   confirmDeepgramJson() {
-    let player = document.querySelector("#hyperplayer");
-    if (document.querySelector('#deepgram-json-file').value == ""){
-      player.src = document.querySelector('#deepgram-json-media').value;
-    } else {
-      const file = document.querySelector('[name=deepgram-json-file]').files[0];
-      // Create a new FileReader instance
-      const reader = new FileReader();
-      reader.readAsArrayBuffer(file);
-      let blob = null;
-
-      reader.addEventListener('load', () => {
-
-        file.arrayBuffer().then((arrayBuffer) => {
-          blob = new Blob([new Uint8Array(arrayBuffer)], {type: file.type });
-          player.src = URL.createObjectURL(blob);
-        });
-      });
-    }
-
     const file = document.querySelector('[name=deepgram-json]').files[0];
+    if (file === undefined) {
+      rejectImport('Choose a Deepgram JSON file first.');
+      return;
+    }
     const reader = new FileReader();
     reader.addEventListener('load', (event) => {
-      parseData(JSON.parse(event.target.result));
+      // The JSON is read and checked before the player is touched (#766), so
+      // a file that is not a Deepgram response leaves the open project's
+      // media where it is.
+      const json = parseImportedJson(event.target.result, file.name);
+      if (json === undefined) return;
+      if (!isDeepgramResponse(json)) {
+        rejectImport('“' + file.name + '” is not a Deepgram JSON transcript.');
+        return;
+      }
+
+      let player = document.querySelector("#hyperplayer");
+      const deepgramJsonMediaUrl = document.querySelector('#deepgram-json-media').value.trim();
+      if (document.querySelector('#deepgram-json-file').value == ""){
+        // no media at all: the player is cleared, as for SRT below (#757)
+        if (deepgramJsonMediaUrl !== "") {
+          player.src = deepgramJsonMediaUrl;
+        } else {
+          player.removeAttribute('src');
+          player.load();
+        }
+      } else {
+        // The media file goes on the player as a blob URL, with nothing read
+        // into memory, before the new project is born from the JSON (#758, as
+        // #738 did for SRT and VTT). It used to be read and copied first, and
+        // a large video reached the player only after the birth, so the
+        // project was saved with the media the player held before: the
+        // previous project's.
+        player.src = mediaSrcFor(document.querySelector('[name=deepgram-json-file]').files[0]);
+      }
+
+      parseData(json);
     });
-    
+
     reader.readAsText(file);
   }
 
@@ -131,7 +246,7 @@ class ImportDeepgramJson extends HTMLElement {
         <label for="file-import-deepgram-json-dialog" class="btn btn-sm btn-circle absolute right-2 top-2" aria-label="Close">✕</label>
       <div class="flex flex-col gap-4 w-full">
         <h3 class="font-bold text-lg">Import Deepgram JSON Dialog</h3>
-        <input id="deepgram-json-media" type="text" placeholder="Link to media" class="input input-bordered w-full max-w-xs" />
+        <input id="deepgram-json-media" type="url" autocomplete="url" placeholder="Link to media" class="input input-bordered w-full media-link" />
         <label class="label-text" for="deepgram-json-file">or use local media file</label>
         <input id="deepgram-json-file" name="deepgram-json-file" type="file" class="file-input w-full max-w-xs" title="" />
         <label class="label-text" for="deepgram-json">select local JSON file</label>
@@ -198,25 +313,28 @@ class ImportSrt extends HTMLElement {
     document.querySelector('#srt-file').value = "";
   }
 
-  confirmSrt() {
+  async confirmSrt() {
+    const problem = await captionFileProblem(document.querySelector('[name=srt]').files[0], 'srt');
+    if (problem !== null) { await refuseImport(problem); return; }
     let player = document.querySelector("#hyperplayer");
-    if (document.querySelector('#srt-file').value == ""){
-      console.log("new src ", document.querySelector('#srt-media').value);
-      player.src = document.querySelector('#srt-media').value;
+    // The media goes on the player NOW, before the caption file is read and
+    // the new project is created from it. It used to be read into memory
+    // first (twice over), and a large video only reached the player after the
+    // project had been created, so the project was saved with whatever media
+    // the player held before: the previous project's. A File is a Blob, so it
+    // can go on the player as it is; the save module captures the same File
+    // from this input for the project's media.
+    // No media at all: the player is CLEARED, so the new project is born with
+    // none (#757). An empty string put on the player resolves to the page's
+    // own address, and the birth saved the project as a link to index.html.
+    const srtMediaUrl = document.querySelector('#srt-media').value.trim();
+    if (document.querySelector('#srt-file').value != "") {
+      player.src = mediaSrcFor(document.querySelector('[name=srt-file]').files[0]);
+    } else if (srtMediaUrl !== "") {
+      player.src = srtMediaUrl;
     } else {
-      const file = document.querySelector('[name=srt-file]').files[0];
-      // Create a new FileReader instance
-      const reader = new FileReader();
-      reader.readAsArrayBuffer(file);
-      let blob = null;
-
-      reader.addEventListener('load', () => {
-
-        file.arrayBuffer().then((arrayBuffer) => {
-          blob = new Blob([new Uint8Array(arrayBuffer)], {type: file.type });
-          player.src = URL.createObjectURL(blob);
-        });
-      });
+      player.removeAttribute('src');
+      player.load();
     }
 
     const file = document.querySelector('[name=srt]').files[0];
@@ -228,10 +346,7 @@ class ImportSrt extends HTMLElement {
       hypertranscript.innerHTML = srtToHtml(srtData);
 
       const vttData = convertSrtToWebVtt(srtData);
-      // Create a Blob object with the WebVTT data
-      const blob = new Blob([vttData], { type: "text/vtt" });
-      // Generate a URL for the Blob
-      const vttUrl = URL.createObjectURL(blob);
+      const vttUrl = captionDataUrl(vttData);
       // Through the caption door (#356/#287): assigning .src on the reused track
       // leaves the previous document's cue pixels painted on the paused video.
       applyCaptionTrack(vttUrl, { mode: 'showing' });
@@ -264,11 +379,15 @@ class ImportSrt extends HTMLElement {
         <label for="file-import-srt-dialog" class="btn btn-sm btn-circle absolute right-2 top-2" aria-label="Close">✕</label>
       <div class="flex flex-col gap-4 w-full">
         <h3 class="font-bold text-lg">Import SRT Dialog</h3>
-        <input id="srt-media" type="text" placeholder="Link to media" class="input input-bordered w-full max-w-xs" />
-        <label class="label-text" for="srt-file">or use local media file</label>
-        <input id="srt-file" name="srt-file" type="file" class="file-input w-full max-w-xs" title="" />
-        <label class="label-text" for="srt">select local SRT file</label>
-        <input id="srt" name="srt" type="file" class="file-input w-full max-w-xs" title="" />
+        <input id="srt-media" type="url" autocomplete="url" placeholder="Link to media" class="input input-bordered w-full media-link" />
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <label class="label-text" for="srt-file">or use local media file</label>
+          <input id="srt-file" name="srt-file" type="file" accept="audio/*,video/*" class="file-input w-full max-w-xs" title="" />
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <label class="label-text" for="srt">select local SRT file</label>
+          <input id="srt" name="srt" type="file" accept=".srt,application/x-subrip" class="file-input w-full max-w-xs" title="" />
+        </div>
       </div>
       <div class="modal-action">
         <label for="file-import-srt-dialog" class="btn btn-ghost">Cancel</label>
@@ -330,38 +449,44 @@ class ImportVtt extends HTMLElement {
     document.querySelector('#vtt-file').value = "";
   }
 
-  confirmVtt() {
+  async confirmVtt() {
+    const problem = await captionFileProblem(document.querySelector('[name=vtt]').files[0], 'vtt');
+    if (problem !== null) { await refuseImport(problem); return; }
     let player = document.querySelector("#hyperplayer");
-    if (document.querySelector('#vtt-file').value == ""){
-      console.log("new src ", document.querySelector('#vtt-media').value);
-      player.src = document.querySelector('#vtt-media').value;
+    // The media goes on the player NOW, before the caption file is read and
+    // the new project is created from it. It used to be read into memory
+    // first (twice over), and a large video only reached the player after the
+    // project had been created, so the project was saved with whatever media
+    // the player held before: the previous project's. A File is a Blob, so it
+    // can go on the player as it is; the save module captures the same File
+    // from this input for the project's media.
+    // No media at all: the player is cleared, as for SRT above (#757).
+    const vttMediaUrl = document.querySelector('#vtt-media').value.trim();
+    if (document.querySelector('#vtt-file').value != "") {
+      player.src = mediaSrcFor(document.querySelector('[name=vtt-file]').files[0]);
+    } else if (vttMediaUrl !== "") {
+      player.src = vttMediaUrl;
     } else {
-      const file = document.querySelector('[name=vtt-file]').files[0];
-      // Create a new FileReader instance
-      const reader = new FileReader();
-      reader.readAsArrayBuffer(file);
-      let blob = null;
-
-      reader.addEventListener('load', () => {
-
-        file.arrayBuffer().then((arrayBuffer) => {
-          blob = new Blob([new Uint8Array(arrayBuffer)], {type: file.type });
-          player.src = URL.createObjectURL(blob);
-        });
-      });
+      player.removeAttribute('src');
+      player.load();
     }
 
     const file = document.querySelector('[name=vtt]').files[0];
     const reader = new FileReader();
     reader.addEventListener('load', (event) => {
-      const vttData = event.target.result;
+      const fileData = event.target.result;
 
       let hypertranscript = document.getElementById('hypertranscript');
-      hypertranscript.innerHTML = vttToHtml(vttData);
+      hypertranscript.innerHTML = vttToHtml(fileData);
 
-      const blob = new Blob([vttData], { type: "text/vtt" });
-      // Generate a URL for the Blob
-      const vttUrl = URL.createObjectURL(blob);
+      // The words keep any inline timestamps as their times, and the
+      // captions are kept without them, so the Captions view, the caption
+      // downloads and the saved project show plain text (#842)
+      const converters = window.HyperaudioConverters;
+      const vttData = converters && typeof converters.withoutInlineTimes === 'function'
+        ? converters.withoutInlineTimes(fileData) : fileData;
+
+      const vttUrl = captionDataUrl(vttData);
       // Through the caption door (#356/#287) — see the SRT import above.
       applyCaptionTrack(vttUrl, { mode: 'showing' });
 
@@ -393,11 +518,15 @@ class ImportVtt extends HTMLElement {
         <label for="file-import-vtt-dialog" class="btn btn-sm btn-circle absolute right-2 top-2" aria-label="Close">✕</label>
       <div class="flex flex-col gap-4 w-full">
         <h3 class="font-bold text-lg">Import VTT Dialog</h3>
-        <input id="vtt-media" type="text" placeholder="Link to media" class="input input-bordered w-full max-w-xs" />
-        <label class="label-text" for="vtt-file">or use local media file</label>
-        <input id="vtt-file" name="vtt-file" type="file" class="file-input w-full max-w-xs" title="" />
-        <label class="label-text" for="vtt">select local VTT file</label>
-        <input id="vtt" name="vtt" type="file" class="file-input w-full max-w-xs" title="" />
+        <input id="vtt-media" type="url" autocomplete="url" placeholder="Link to media" class="input input-bordered w-full media-link" />
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <label class="label-text" for="vtt-file">or use local media file</label>
+          <input id="vtt-file" name="vtt-file" type="file" accept="audio/*,video/*" class="file-input w-full max-w-xs" title="" />
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <label class="label-text" for="vtt">select local VTT file</label>
+          <input id="vtt" name="vtt" type="file" accept=".vtt,text/vtt" class="file-input w-full max-w-xs" title="" />
+        </div>
       </div>
       <div class="modal-action">
         <label for="file-import-vtt-dialog" class="btn btn-ghost">Cancel</label>
@@ -551,11 +680,15 @@ function htmlToJson(html) {
         const d = parseInt(span.getAttribute('data-d'), 10) || 0;
         const text = span.textContent.replace(/\s+$/, '');
         if (!isNaN(m) && text.length > 0) {
-          words.push({
+          const word = {
             start: m / 1000,
             end: (m + d) / 1000,
             text: text
-          });
+          };
+          // a struck word is marked, as the project file marks it (#876):
+          // without the mark it came out as ordinary speech
+          if (/line-through/.test(span.getAttribute('style') || '')) word.struck = true;
+          words.push(word);
         }
       }
 
@@ -650,6 +783,7 @@ function jsonToHtml(jsonData) {
         const span = document.createElement('span');
         span.setAttribute('data-m', String(Math.round(w.start * 1000)));
         span.setAttribute('data-d', String(Math.round((w.end - w.start) * 1000)));
+        if (w.struck === true) span.style.textDecoration = 'line-through';   // #876
         span.textContent = w.text + ' ';
         pEl.appendChild(span);
       }
@@ -667,156 +801,14 @@ window.srtToHtml = srtToHtml;
 window.vttToHtml = vttToHtml;
 window.convertSrtToWebVtt = convertSrtToWebVtt;
 
+// A caption file as transcript markup: js/converters/captions.js (#751).
+// These stay as globals: a native host calls srtToHtml and vttToHtml.
+function captionWordsToHtml(captionWords) {
+  return window.HyperaudioConverters.captionWordsToHtml(captionWords);
+}
+
 function srtToHtml(data) {
-  let i = 0,
-  len = 0,
-  idx = 0,
-  lines,
-  time,
-  text,
-  sub;
-
-  // Simple function to convert HH:MM:SS,MMM or HH:MM:SS.MMM to SS.MMM
-  // Assume valid, returns 0 on error
-
-  let toSeconds = function(t_in) {
-    let t = t_in.split(':');
-
-    try {
-      let s = t[2].split(',');
-
-      // Just in case a . is decimal seperator
-      if (s.length === 1) {
-        s = t[2].split('.');
-      }
-
-      return (
-        parseFloat(t[0], 10) * 3600 +
-        parseFloat(t[1], 10) * 60 +
-        parseFloat(s[0], 10) +
-        parseFloat(s[1], 10) / 1000
-      );
-    } catch (e) {
-      return 0;
-    }
-  };
-
-  let paraSplitTime = 1.5;
-  let paraPunct = true;
-  let outputString = '<article><section><p>';
-  let lineBreaks = false;
-  let ltime = 0;
-  let ltext;
-
-  // Here is where the magic happens
-  // Split on line breaks
-  lines = data.split(/(?:\r\n|\r|\n)/gm);
-  len = lines.length;
-
-  for (i = 0; i < len; i++) {
-    sub = {};
-    text = [];
-
-    sub.id = parseInt(lines[i++], 10);
-
-    // Split on '-->' delimiter, trimming spaces as well
-
-    try {
-      time = lines[i++].split(/[\t ]*-->[\t ]*/);
-    } catch (e) {
-      console.log('Warning. Possible issue on line ' + i + ": '" + lines[i] + "'.");
-      break;
-    }
-
-    sub.start = toSeconds(time[0]);
-
-    // So as to trim positioning information from end
-    if (!time[1]) {
-      alert('Warning. Issue on line ' + i + ": '" + lines[i] + "'.");
-      return;
-    }
-
-    idx = time[1].indexOf(' ');
-    if (idx !== -1) {
-      time[1] = time[1].substr(0, idx);
-    }
-    sub.end = toSeconds(time[1]);
-
-    // Build single line of text from multi-line subtitle in file
-    while (i < len && lines[i]) {
-      text.push(lines[i++]);
-    }
-
-    // Join into 1 line, SSA-style linebreaks
-    // Strip out other SSA-style tags
-    sub.text = text.join('\\N').replace(/\{(\[\w]+\(?([\w\d]+,?)+\)?)+\}/gi, '');
-
-    // Escape HTML entities
-    sub.text = sub.text.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-    // Unescape great than and less than when it makes a valid html tag of a supported style (font, b, u, s, i)
-    // Modified version of regex from Phil Haack's blog: http://haacked.com/archive/2004/10/25/usingregularexpressionstomatchhtml.aspx
-    // Later modified by kev: http://kevin.deldycke.com/2007/03/ultimate-regular-expression-for-html-tag-parsing-with-php/
-    sub.text = sub.text.replace(
-      /&lt;(\/?(font|b|u|i|s))((\s+(\w|\w[\w\-]*\w)(\s*=\s*(?:\".*?\"|'.*?'|[^'\">\s]+))?)+\s*|\s*)(\/?)&gt;/gi,
-      '<$1$3$7>'
-    );
-    //sub.text = sub.text.replace( /\\N/gi, "<br />" );
-    sub.text = sub.text.replace(/\\N/gi, ' ');
-
-    let splitMode = 0;
-
-    let wordLengthSplit = true; //$('#word-length').prop('checked');
-
-    // enhancements to take account of word length
-
-    let swords = sub.text.split(' ');
-    let sduration = sub.end - sub.start;
-    let stimeStep = sduration / swords.length;
-
-    // determine length of words
-
-    let swordLengths = [];
-
-    let totalLetters = 0;
-    for (let si = 0, sl = swords.length; si < sl; ++si) {
-      totalLetters = totalLetters + swords[si].length;
-      swordLengths[si] = swords[si].length;
-    }
-
-    let letterTime = sduration / totalLetters;
-    let wordStart = 0;
-
-    for (let si = 0, sl = swords.length; si < sl; ++si) {
-      let wordTime = swordLengths[si] * letterTime;
-      let stime;
-      if (wordLengthSplit) {
-        stime = Math.round((sub.start + si * stimeStep) * 1000);
-      } else {
-        stime = Math.round((wordStart + sub.start) * 1000);
-      }
-
-      wordStart = wordStart + wordTime;
-      let stext = swords[si];
-
-      if (stime - ltime > paraSplitTime * 1000 && paraSplitTime > 0) {
-
-        let punctPresent =
-          ltext && (ltext.indexOf('.') > 0 || ltext.indexOf('?') > 0 || ltext.indexOf('!') > 0);
-        if (!paraPunct || (paraPunct && punctPresent)) {
-          outputString += '</p><p>';
-        }
-      }
-
-      outputString += '<span data-m="' + stime + '">' + stext + ' </span>';
-
-      ltime = stime;
-      ltext = stext;
-
-      if (lineBreaks) outputString = outputString + '\n';
-    }
-  }
-  return outputString + '</p></section></article>';
+  return window.HyperaudioConverters.srt(data);
 }
 
 /**
@@ -825,160 +817,5 @@ function srtToHtml(data) {
  * @returns {string} - The converted HTML content
  */
 function vttToHtml(data) {
-  let i = 0,
-  len = 0,
-  lines,
-  time,
-  text,
-  sub;
-
-  // Simple function to convert HH:MM:SS.MMM to seconds
-  // Assume valid, returns 0 on error
-  let toSeconds = function(t_in) {
-    let t = t_in.split(':');
-
-    try {
-      let s = t[2].split('.');
-
-      // Just in case a , is decimal separator
-      if (s.length === 1) {
-        s = t[2].split(',');
-      }
-
-      return (
-        parseFloat(t[0], 10) * 3600 +
-        parseFloat(t[1], 10) * 60 +
-        parseFloat(s[0], 10) +
-        parseFloat(s[1], 10) / 1000
-      );
-    } catch (e) {
-      return 0;
-    }
-  };
-
-  let paraSplitTime = 1.5;
-  let paraPunct = true;
-  let outputString = '<article><section><p>';
-  let lineBreaks = false;
-  let ltime = 0;
-  let ltext;
-
-  // Split on line breaks
-  lines = data.split(/(?:\r\n|\r|\n)/gm);
-  len = lines.length;
-
-  // Skip the WEBVTT header line
-  let startLine = 0;
-  if (lines[0].indexOf('WEBVTT') === 0) {
-    startLine = 1;
-    
-    // Skip any header metadata lines
-    while (startLine < len && lines[startLine].trim() !== '') {
-      startLine++;
-    }
-    
-    // Skip the blank line after the header
-    startLine++;
-  }
-
-  for (i = startLine; i < len; i++) {
-    sub = {};
-    text = [];
-
-    // Skip empty lines
-    if (!lines[i].trim()) {
-      continue;
-    }
-
-    // Check if the line is a cue identifier (optional in WebVTT)
-    if (lines[i].indexOf('-->') === -1) {
-      // This might be a cue identifier, skip to the next line
-      i++;
-      
-      // Skip if we've reached the end
-      if (i >= len) break;
-    }
-
-    // Parse the timestamp line
-    if (lines[i].indexOf('-->') !== -1) {
-      time = lines[i].split(/[\t ]*-->[\t ]*/);
-      
-      sub.start = toSeconds(time[0]);
-
-      // Extract end time, removing any cue settings
-      let endTimeStr = time[1].split(/[\t ]/)[0];
-      sub.end = toSeconds(endTimeStr);
-
-      // Move to the next line, which should be the start of the text
-      i++;
-
-      // Collect all lines of text until we hit an empty line
-      while (i < len && lines[i].trim() !== '') {
-        text.push(lines[i]);
-        i++;
-      }
-
-      // Join the text lines
-      sub.text = text.join(' ').replace(/\{(\[\w]+\(?([\w\d]+,?)+\)?)+\}/gi, '');
-
-      // Escape HTML entities
-      sub.text = sub.text.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-      // Unescape specific HTML tags
-      sub.text = sub.text.replace(
-        /&lt;(\/?(font|b|u|i|s))((\s+(\w|\w[\w\-]*\w)(\s*=\s*(?:\".*?\"|'.*?'|[^'\">\s]+))?)+\s*|\s*)(\/?)&gt;/gi,
-        '<$1$3$7>'
-      );
-
-      // Split into words for timestamping
-      let swords = sub.text.split(' ');
-      let sduration = sub.end - sub.start;
-      let stimeStep = sduration / swords.length;
-
-      // Determine length of words
-      let swordLengths = [];
-      let totalLetters = 0;
-      
-      for (let si = 0, sl = swords.length; si < sl; ++si) {
-        totalLetters = totalLetters + swords[si].length;
-        swordLengths[si] = swords[si].length;
-      }
-
-      let letterTime = sduration / totalLetters;
-      let wordStart = 0;
-      let wordLengthSplit = true;
-
-      for (let si = 0, sl = swords.length; si < sl; ++si) {
-        let wordTime = swordLengths[si] * letterTime;
-        let stime;
-        
-        if (wordLengthSplit) {
-          stime = Math.round((sub.start + si * stimeStep) * 1000);
-        } else {
-          stime = Math.round((wordStart + sub.start) * 1000);
-        }
-
-        wordStart = wordStart + wordTime;
-        let stext = swords[si];
-
-        if (stime - ltime > paraSplitTime * 1000 && paraSplitTime > 0) {
-          let punctPresent =
-            ltext && (ltext.indexOf('.') > 0 || ltext.indexOf('?') > 0 || ltext.indexOf('!') > 0);
-          
-          if (!paraPunct || (paraPunct && punctPresent)) {
-            outputString += '</p><p>';
-          }
-        }
-
-        outputString += '<span data-m="' + stime + '">' + stext + ' </span>';
-
-        ltime = stime;
-        ltext = stext;
-
-        if (lineBreaks) outputString = outputString + '\n';
-      }
-    }
-  }
-  
-  return outputString + '</p></section></article>';
+  return window.HyperaudioConverters.vtt(data);
 }

@@ -1,6 +1,6 @@
 <!--  (C) The Hyperaudio Project. AGPL 3.0 @license: https://www.gnu.org/licenses/agpl-3.0.en.html -->
 
-<!--  Hyperaudio Lite Editor - Version 1.3.19 (last changed in release 1.3.19) -->
+<!--  Hyperaudio Lite Editor - Version 1.3.60 (last changed in release 1.3.60) -->
 
 <!--  Hyperaudio Lite Editor's source code is provided under a dual license model.
 
@@ -18,12 +18,12 @@ If you are creating an open source application under a license compatible with t
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="version" content="1.3.29">
+  <meta name="version" content="1.3.60">
   <!-- The version is bumped with the FIRST change of a release, like the
        per-file cache stamps, so a working tree reports the release it is
        becoming. The date is set by the release commit and stays empty until
        then: Settings shows "unreleased" in its place (#615). -->
-  <meta name="release-date" content="2026-09-28">
+  <meta name="release-date" content="2026-12-07">
   <title>Hyperaudio Lite Editor</title>
   <link rel="apple-touch-icon" href="images/icon-192x192.png">
   <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32x32.png">
@@ -36,35 +36,50 @@ If you are creating an open source application under a license compatible with t
        Versions are lockstep: mediabunny and its mp3-encoder release together. -->
   <!-- the embeddable demo (#691): before every other script, since it keeps
        storage apart and trims the interface -->
-  <script src="js/demo.js"></script>
+  <script src="js/demo.js?v=1.3.60-demo.1"></script>
   <script type="importmap">
   {
     "imports": {
-      "mediabunny": "./js/vendor/mediabunny-1.50.3.min.js",
-      "@mediabunny/mp3-encoder": "./js/vendor/mediabunny-mp3-encoder-1.50.3.min.js",
+      "mediabunny": "./js/vendor/mediabunny-1.66.5.min.js",
+      "@mediabunny/mp3-encoder": "./js/vendor/mediabunny-mp3-encoder-1.66.5.min.js",
       "soundtouchjs": "./js/vendor/soundtouchjs-0.3.0.js",
       "hls.js": "./js/vendor/hls-1.6.16.js"
     }
   }
   </script>
 
-  <script src="js/audio-source.js?v=1.3.17"></script>
-  <script src="js/hls-source.js?v=1.3.17"></script>
-  <script src="js/hyperaudio-lite-editor-deepgram.js?v=0.6.15"></script>
-  <script src="js/hyperaudio-lite-editor-assemblyai.js?v=0.8.4"></script>
-  <script src="js/hyperaudio-lite-editor-parakeet.js?v=0.8.5"></script>
-  <script src="js/transcribe-prefs.js?v=1.3.14"></script>
-  <script src="js/settings.js?v=1.3.25"></script>
-  <script src="js/experimental-features.js?v=1.3.25"></script>
-  <script src="js/transcription-progress.js?v=1.3.23"></script>
-  <script src="js/hyperaudio-lite-editor-whisper.js?v=1.3.25"></script>
-  <script src="js/hyperaudio-lite-editor-parakeet-local.js?v=1.3.24"></script>
+  <!-- where paragraphs start, for every engine and import (#743) -->
+  <script src="js/paragraph-rule.js?v=1.3.52"></script>
+  <script src="js/converters/transcript-words.js?v=1.3.46"></script>
+  <script src="js/converters/deepgram.js?v=1.3.44"></script>
+  <script src="js/converters/assemblyai.js?v=1.3.44"></script>
+  <script src="js/converters/parakeet.js?v=1.3.46"></script>
+  <script src="js/converters/whisper.js?v=1.3.44"></script>
+  <script src="js/converters/whisper-json.js?v=1.3.44"></script>
+  <script src="js/converters/captions.js?v=1.3.59"></script>
+  <script src="js/converters/wav2vec2.js?v=1.3.52"></script>
+  <script src="js/audio-source.js?v=1.3.44"></script>
+  <script src="js/cloud-audio.js?v=1.3.46"></script>
+  <script src="js/hls-source.js?v=1.3.59"></script>
+  <script src="js/hyperaudio-lite-editor-deepgram.js?v=1.3.59"></script>
+  <script src="js/hyperaudio-lite-editor-assemblyai.js?v=1.3.56"></script>
+  <script src="js/hyperaudio-lite-editor-parakeet.js?v=1.3.56"></script>
+  <script src="js/transcribe-prefs.js?v=1.3.52"></script>
+  <script src="js/settings.js?v=1.3.53"></script>
+  <script src="js/experimental-features.js?v=1.3.52"></script>
+  <!-- the tour (#718): driver.js, vendored, and the steps -->
+  <script src="js/vendor/driver-1.9.0.js"></script>
+  <script src="js/tour.js?v=1.3.53-demo.1"></script>
+  <script src="js/transcription-progress.js?v=1.3.56"></script>
+  <script src="js/hyperaudio-lite-editor-whisper.js?v=1.3.59"></script>
+  <script src="js/hyperaudio-lite-editor-parakeet-local.js?v=1.3.59"></script>
+  <script src="js/hyperaudio-lite-editor-more-languages.js?v=1.3.59"></script>
   <script src="js/word-alignment.js?v=1.3.8"></script>
-  <script src="js/html-json-converter.js?v=1.1.9"></script>
-  <script src="js/ionosphere-reader.js?v=1.3.16"></script>
-  <script src="js/transcript-to-ionosphere.js?v=1.3.16"></script>
-  <script src="js/whisper-json-import.js?v=1.3.17"></script>
-  <script src="js/paragraph-timecodes.js?v=1.2.0"></script>
+  <script src="js/html-json-converter.js?v=1.3.39"></script>
+  <script src="js/ionosphere-reader.js?v=1.3.44"></script>
+  <script src="js/transcript-to-ionosphere.js?v=1.3.58"></script>
+  <script src="js/whisper-json-import.js?v=1.3.48"></script>
+  <script src="js/paragraph-timecodes.js?v=1.3.52"></script>
 
   <!-- Meta Tags required for
     Progressive Web App -->
@@ -114,10 +129,11 @@ If you are creating an open source application under a license compatible with t
       outline: 0px solid transparent;
     }
 
+    /* a caption row (#773): rendered when it comes into view, its size
+       remembered once seen, a row's worth guessed before that */
     .caption {
-      content-visibility:auto; 
-      contain-intrinsic-size: auto 300px;
-      height:300px;
+      content-visibility: auto;
+      contain-intrinsic-size: auto 72px;
     }
     
   </style>
@@ -137,7 +153,8 @@ If you are creating an open source application under a license compatible with t
        }
      } catch (e) { /* private mode: no hint, no hide */ }
    </script>
-   <link rel="stylesheet" href="css/hyperaudio-lite-editor.css?v=1.3.28">
+   <link rel="stylesheet" href="css/hyperaudio-lite-editor.css?v=1.3.60">
+   <link rel="stylesheet" href="js/vendor/driver-1.9.0.css">
    <!-- DaisyUI / Tailwind - must be loaded last -->
    <link rel="stylesheet" href="css/tailwind-min.css">
 </head>
@@ -148,10 +165,10 @@ If you are creating an open source application under a license compatible with t
    <!-- templates -->
 
    <template id="deepgram-modal-template">
-    <form id="deepgram-form" name="deepgram-form">
+    <form id="deepgram-form" name="deepgram-form" autocomplete="off" novalidate>
       <div class="flex flex-col gap-4 w-full">
         <div class="key-field">
-          <input id="token" type="password" placeholder="Deepgram token" class="input input-bordered w-full" />
+          <input id="token" type="password" autocomplete="off" placeholder="Deepgram token" class="input input-bordered w-full" />
           <button type="button" class="key-eye" aria-label="Show key" tabindex="-1">
             <svg class="eye-open" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
             <svg class="eye-closed" style="display:none" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
@@ -165,7 +182,7 @@ If you are creating an open source application under a license compatible with t
         <input id="deepgram-file" name="file" type="file" class="file-input w-full max-w-xs" aria-label="Media file to transcribe" title="" />
         <details class="url-source">
           <summary class="label-text">Transcribe from a URL instead</summary>
-          <input id="deepgram-media" type="text" placeholder="Link to media" class="input input-bordered w-full max-w-xs" />
+          <input id="deepgram-media" type="url" autocomplete="url" placeholder="Link to media" class="input input-bordered w-full media-link" />
         </details>
         <hr class="my-2 h-0 border border-t-0 border-solid border-neutral-700 opacity-50 dark:border-neutral-200" />
   
@@ -181,16 +198,16 @@ If you are creating an open source application under a license compatible with t
 
       </div>
       <div class="modal-action">
-        <label id="transcribe-btn" for="transcribe-modal" class="btn btn-primary btn-disabled" aria-disabled="true">TRANSCRIBE</label>
+        <label id="transcribe-btn" for="transcribe-modal" data-transcribe-submit class="btn btn-primary btn-disabled" aria-disabled="true">TRANSCRIBE</label>
       </div>
     </form>
   </template>
 
   <template id="assemblyai-modal-template">
-    <form id="assemblyai-form" name="assemblyai-form">
+    <form id="assemblyai-form" name="assemblyai-form" autocomplete="off" novalidate>
       <div class="flex flex-col gap-4 w-full">
         <div class="key-field">
-          <input id="assemblyai-key" type="password" placeholder="AssemblyAI API key" class="input input-bordered w-full" />
+          <input id="assemblyai-key" type="password" autocomplete="off" placeholder="AssemblyAI API key" class="input input-bordered w-full" />
           <button type="button" class="key-eye" aria-label="Show key" tabindex="-1">
             <svg class="eye-open" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
             <svg class="eye-closed" style="display:none" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
@@ -204,7 +221,7 @@ If you are creating an open source application under a license compatible with t
         <input id="assemblyai-file" name="file" type="file" class="file-input w-full max-w-xs" aria-label="Media file to transcribe" title="" />
         <details class="url-source">
           <summary class="label-text">Transcribe from a URL instead</summary>
-          <input id="assemblyai-media" type="text" placeholder="Link to media" class="input input-bordered w-full max-w-xs" />
+          <input id="assemblyai-media" type="url" autocomplete="url" placeholder="Link to media" class="input input-bordered w-full media-link" />
         </details>
         <hr class="my-2 h-0 border border-t-0 border-solid border-neutral-700 opacity-50 dark:border-neutral-200" />
 
@@ -215,16 +232,16 @@ If you are creating an open source application under a license compatible with t
         <select id="assemblyai-language" name="assemblyai-language" class="select select-bordered w-full max-w-xs"></select>
       </div>
       <div class="modal-action">
-        <label id="assemblyai-submit-btn" for="transcribe-modal" class="btn btn-primary btn-disabled" aria-disabled="true">TRANSCRIBE</label>
+        <label id="assemblyai-submit-btn" for="transcribe-modal" data-transcribe-submit class="btn btn-primary btn-disabled" aria-disabled="true">TRANSCRIBE</label>
       </div>
     </form>
   </template>
 
   <template id="parakeet-hf-modal-template">
-    <form id="parakeet-hf-form" name="parakeet-hf-form">
+    <form id="parakeet-hf-form" name="parakeet-hf-form" autocomplete="off" novalidate>
       <div class="flex flex-col gap-4 w-full">
         <div class="key-field">
-          <input id="parakeet-hf-key" type="password" placeholder="HuggingFace token" class="input input-bordered w-full" />
+          <input id="parakeet-hf-key" type="password" autocomplete="off" placeholder="Hugging Face token or DeepInfra API key" class="input input-bordered w-full" />
           <button type="button" class="key-eye" aria-label="Show key" tabindex="-1">
             <svg class="eye-open" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
             <svg class="eye-closed" style="display:none" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
@@ -234,31 +251,39 @@ If you are creating an open source application under a license compatible with t
           <input id="parakeet-hf-remember-key" type="checkbox" class="toggle toggle-primary" checked />
           <span class="label-text" style="font-size:0.85rem; opacity:0.85">Remember key on this device</span>
         </label>
-        <span class="label-text" style="font-size:0.8rem; opacity:0.7">Create a free token at huggingface.co/settings/tokens</span>
+        <span class="label-text" style="font-size:0.8rem; opacity:0.7">Use a Hugging Face token from huggingface.co/settings/tokens with "Make calls to Inference Providers", and add credit under billing. Or use a DeepInfra API key from deepinfra.com/dash/api_keys. Either works with every model. With a DeepInfra key, Nemotron can also label speakers.</span>
         <hr class="my-2 h-0 border border-t-0 border-solid border-neutral-700 opacity-50 dark:border-neutral-200" />
         <input id="parakeet-hf-file" name="file" type="file" class="file-input w-full max-w-xs" aria-label="Media file to transcribe" title="" />
         <details class="url-source">
           <summary class="label-text">Transcribe from a URL instead</summary>
-          <input id="parakeet-hf-media" type="text" placeholder="Link to media" class="input input-bordered w-full max-w-xs" />
+          <input id="parakeet-hf-media" type="url" autocomplete="url" placeholder="Link to media" class="input input-bordered w-full media-link" />
         </details>
         <hr class="my-2 h-0 border border-t-0 border-solid border-neutral-700 opacity-50 dark:border-neutral-200" />
 
+        <label class="label-text" for="parakeet-hf-model">Model</label>
+        <select id="parakeet-hf-model" name="parakeet-hf-model" class="select select-bordered w-full max-w-xs"></select>
+
         <label class="label-text" for="parakeet-hf-language">Language</label>
         <select id="parakeet-hf-language" name="parakeet-hf-language" class="select select-bordered w-full max-w-xs"></select>
+
+        <label id="parakeet-hf-speakers-row" style="display:none; gap:8px; align-items:center; cursor:pointer">
+          <input id="parakeet-hf-speakers" type="checkbox" class="toggle toggle-primary" />
+          <span class="label-text" style="font-size:0.85rem; opacity:0.85">Label speakers</span>
+        </label>
       </div>
       <div class="modal-action">
-        <label id="parakeet-hf-submit-btn" for="transcribe-modal" class="btn btn-primary btn-disabled" aria-disabled="true">TRANSCRIBE</label>
+        <label id="parakeet-hf-submit-btn" for="transcribe-modal" data-transcribe-submit class="btn btn-primary btn-disabled" aria-disabled="true">TRANSCRIBE</label>
       </div>
     </form>
   </template>
 
   <template id="whisper-client-template">
-    <form>
+    <form autocomplete="off" novalidate>
       <div class="mb-3">
         <input id="file-input" name="file" type="file" class="file-input w-full max-w-xs" aria-label="Media file to transcribe" title="" />
         <details class="url-source" style="margin-top:1rem">
           <summary class="label-text">Transcribe from a URL instead</summary>
-          <input id="media" type="text" placeholder="Media or HLS (.m3u8) URL" class="input input-bordered w-full max-w-xs" />
+          <input id="media" type="url" autocomplete="url" placeholder="Media or HLS (.m3u8) URL" class="input input-bordered w-full media-link" />
           <span style="display:block; padding:6px 0 0; font-size:80%; opacity:0.7" class="label-text">The source must allow cross-origin access (CORS).</span>
         </details>
         <hr class="my-2 h-0 border border-t-0 border-solid border-neutral-700 opacity-50 dark:border-neutral-200" />
@@ -278,94 +303,204 @@ If you are creating an open source application under a license compatible with t
           <select class="form-select select select-bordered w-full max-w-xs" id="whisper-language">
             <option selected="" value="en">English</option>
             <option value="">Auto-detect</option>
-            <option value="es">Spanish</option>
-            <option value="fr">French</option>
-            <option value="de">German</option>
-            <option value="it">Italian</option>
-            <option value="pt">Portuguese</option>
-            <option value="nl">Dutch</option>
-            <option value="sv">Swedish</option>
-            <option value="no">Norwegian</option>
-            <option value="da">Danish</option>
-            <option value="fi">Finnish</option>
-            <option value="pl">Polish</option>
-            <option value="cs">Czech</option>
-            <option value="el">Greek</option>
-            <option value="ro">Romanian</option>
-            <option value="hu">Hungarian</option>
-            <option value="ru">Russian</option>
-            <option value="uk">Ukrainian</option>
-            <option value="tr">Turkish</option>
-            <option value="ar">Arabic</option>
-            <option value="he">Hebrew</option>
-            <option value="hi">Hindi</option>
-            <option value="id">Indonesian</option>
-            <option value="vi">Vietnamese</option>
-            <option value="th">Thai</option>
-            <option value="ja">Japanese</option>
-            <option value="ko">Korean</option>
-            <option value="zh">Chinese</option>
+            <optgroup label="Good">
+              <option value="ar">Arabic</option>
+              <option value="az">Azerbaijani</option>
+              <option value="bs">Bosnian</option>
+              <option value="bg">Bulgarian</option>
+              <option value="ca">Catalan</option>
+              <option value="zh">Chinese</option>
+              <option value="hr">Croatian</option>
+              <option value="cs">Czech</option>
+              <option value="da">Danish</option>
+              <option value="nl">Dutch</option>
+              <option value="et">Estonian</option>
+              <option value="fi">Finnish</option>
+              <option value="fr">French</option>
+              <option value="gl">Galician</option>
+              <option value="de">German</option>
+              <option value="el">Greek</option>
+              <option value="hi">Hindi</option>
+              <option value="hu">Hungarian</option>
+              <option value="id">Indonesian</option>
+              <option value="it">Italian</option>
+              <option value="ja">Japanese</option>
+              <option value="ko">Korean</option>
+              <option value="lv">Latvian</option>
+              <option value="mk">Macedonian</option>
+              <option value="ms">Malay</option>
+              <option value="no">Norwegian</option>
+              <option value="pl">Polish</option>
+              <option value="pt">Portuguese</option>
+              <option value="ro">Romanian</option>
+              <option value="ru">Russian</option>
+              <option value="sr">Serbian</option>
+              <option value="sk">Slovak</option>
+              <option value="sl">Slovenian</option>
+              <option value="es">Spanish</option>
+              <option value="sv">Swedish</option>
+              <option value="tl">Tagalog</option>
+              <option value="ta">Tamil</option>
+              <option value="th">Thai</option>
+              <option value="tr">Turkish</option>
+              <option value="uk">Ukrainian</option>
+              <option value="vi">Vietnamese</option>
+            </optgroup>
+            <optgroup label="Lower accuracy – expect heavy correction" data-low-accuracy>
+              <option value="af">Afrikaans</option>
+              <option value="sq">Albanian</option>
+              <option value="am">Amharic</option>
+              <option value="hy">Armenian</option>
+              <option value="as">Assamese</option>
+              <option value="ba">Bashkir</option>
+              <option value="eu">Basque</option>
+              <option value="be">Belarusian</option>
+              <option value="bn">Bengali</option>
+              <option value="br">Breton</option>
+              <option value="my">Burmese</option>
+              <option value="fo">Faroese</option>
+              <option value="ka">Georgian</option>
+              <option value="gu">Gujarati</option>
+              <option value="ht">Haitian Creole</option>
+              <option value="ha">Hausa</option>
+              <option value="haw">Hawaiian</option>
+              <option value="he">Hebrew</option>
+              <option value="is">Icelandic</option>
+              <option value="jw">Javanese</option>
+              <option value="kn">Kannada</option>
+              <option value="kk">Kazakh</option>
+              <option value="km">Khmer</option>
+              <option value="lo">Lao</option>
+              <option value="la">Latin</option>
+              <option value="ln">Lingala</option>
+              <option value="lt">Lithuanian</option>
+              <option value="lb">Luxembourgish</option>
+              <option value="mg">Malagasy</option>
+              <option value="ml">Malayalam</option>
+              <option value="mt">Maltese</option>
+              <option value="mi">Maori</option>
+              <option value="mr">Marathi</option>
+              <option value="mn">Mongolian</option>
+              <option value="ne">Nepali</option>
+              <option value="nn">Norwegian Nynorsk</option>
+              <option value="oc">Occitan</option>
+              <option value="ps">Pashto</option>
+              <option value="fa">Persian</option>
+              <option value="pa">Punjabi</option>
+              <option value="sa">Sanskrit</option>
+              <option value="sn">Shona</option>
+              <option value="sd">Sindhi</option>
+              <option value="si">Sinhala</option>
+              <option value="so">Somali</option>
+              <option value="su">Sundanese</option>
+              <option value="sw">Swahili</option>
+              <option value="tg">Tajik</option>
+              <option value="tt">Tatar</option>
+              <option value="te">Telugu</option>
+              <option value="bo">Tibetan</option>
+              <option value="tk">Turkmen</option>
+              <option value="ur">Urdu</option>
+              <option value="uz">Uzbek</option>
+              <option value="cy">Welsh</option>
+              <option value="yi">Yiddish</option>
+              <option value="yo">Yoruba</option>
+            </optgroup>
           </select>
         </div>
         <div class="form-text" style="font-size: 90%;">
           <p style="padding-top:12px">Models download once, then run locally – on your GPU when available. Larger models are more accurate but slower.</p>
           <p>For non-English media select the language – auto-detect can mistranslate on the smaller models.</p>
+          <p id="whisper-language-note" hidden>Whisper makes many mistakes in this language, even with its largest model, and the smaller models make more. A model trained for the language may do much better – <a class="link" href="https://github.com/hyperaudio/hyperaudio-lite-editor/blob/main/docs/adding-an-stt-engine.md" target="_blank" rel="noopener">adding a speech-to-text engine</a> explains how one can be added.</p>
         </div>
       </div>
       
       <div class="modal-action">
-        <label id="form-submit-btn" for="transcribe-modal" class="btn btn-primary btn-disabled" aria-disabled="true">TRANSCRIBE</label>
+        <label id="form-submit-btn" for="transcribe-modal" data-transcribe-submit class="btn btn-primary btn-disabled" aria-disabled="true">TRANSCRIBE</label>
       </div>
     </form>
   </template>
 
   <template id="parakeet-local-template">
-    <form>
+    <form autocomplete="off" novalidate>
       <div class="mb-3">
         <input id="parakeet-file-input" name="file" type="file" class="file-input w-full max-w-xs" aria-label="Media file to transcribe" title="" />
         <details class="url-source" style="margin-top:1rem">
           <summary class="label-text">Transcribe from a URL instead</summary>
-          <input id="parakeet-media" type="text" placeholder="Media or HLS (.m3u8) URL" class="input input-bordered w-full max-w-xs" />
+          <input id="parakeet-media" type="url" autocomplete="url" placeholder="Media or HLS (.m3u8) URL" class="input input-bordered w-full media-link" />
           <span style="display:block; padding:6px 0 0; font-size:80%; opacity:0.7" class="label-text">The source must allow cross-origin access (CORS).</span>
         </details>
         <hr class="my-2 h-0 border border-t-0 border-solid border-neutral-700 opacity-50 dark:border-neutral-200" />
       </div>
+      <div class="mb-3">
+        <label class="label-text" for="parakeet-model">Model</label>
+        <select id="parakeet-model" name="parakeet-model" class="select select-bordered w-full max-w-xs"></select>
+      </div>
       <div class="form-text" style="font-size: 90%;">
-        <p style="padding-top:8px">Parakeet TDT v3 runs entirely in your browser — no token, nothing uploaded.</p>
+        <p style="padding-top:8px">Parakeet runs entirely in your browser — no token, nothing uploaded.</p>
         <p>The model downloads once and is cached (~650&nbsp;MB on CPU, ~1.2&nbsp;GB on GPU). Multilingual — the language is detected automatically.</p>
         <p>Runs on your GPU when available — a GPU browser (Chrome or Safari) is recommended. Without WebGPU (e.g. Firefox) it falls back to the CPU and is several times slower.</p>
         <p id="parakeet-device" style="opacity:0.7"></p>
       </div>
       <div class="modal-action">
-        <label id="parakeet-form-submit-btn" for="transcribe-modal" class="btn btn-primary btn-disabled" aria-disabled="true">TRANSCRIBE</label>
+        <label id="parakeet-form-submit-btn" for="transcribe-modal" data-transcribe-submit class="btn btn-primary btn-disabled" aria-disabled="true">TRANSCRIBE</label>
       </div>
     </form>
   </template>
 
+  <!-- More languages (#815): models made for one language each, in the
+       browser. Experimental: the tab is marked data-experimental below. -->
+  <template id="more-languages-template">
+    <form autocomplete="off" novalidate>
+      <div class="mb-3">
+        <input id="more-languages-file" name="file" type="file" class="file-input w-full max-w-xs" aria-label="Media file to transcribe" title="" />
+        <details class="url-source" style="margin-top:1rem">
+          <summary class="label-text">Transcribe from a URL instead</summary>
+          <input id="more-languages-media" type="url" autocomplete="url" placeholder="Media or HLS (.m3u8) URL" class="input input-bordered w-full media-link" />
+          <span style="display:block; padding:6px 0 0; font-size:80%; opacity:0.7" class="label-text">The source must allow cross-origin access (CORS).</span>
+        </details>
+        <hr class="my-2 h-0 border border-t-0 border-solid border-neutral-700 opacity-50 dark:border-neutral-200" />
+      </div>
+      <div class="mb-3">
+        <label class="label-text" for="more-languages-model">Language and model</label>
+        <select id="more-languages-model" name="more-languages-model" class="select select-bordered w-full max-w-xs"></select>
+      </div>
+      <div class="form-text" style="font-size: 90%;">
+        <p style="padding-top:8px">Experimental. Each model here is made for one language, often by people who speak it, and may do better than Whisper in that language. They write no punctuation.</p>
+        <p>Runs entirely in your browser – no token, nothing uploaded. The model downloads once and is cached (about 190&nbsp;MB). It uses your GPU when the browser offers one, and is much slower on the CPU.</p>
+        <p id="more-languages-device" style="opacity:0.7"></p>
+      </div>
+      <div class="modal-action">
+        <label id="more-languages-submit-btn" for="transcribe-modal" data-transcribe-submit class="btn btn-primary btn-disabled" aria-disabled="true">TRANSCRIBE</label>
+      </div>
+    </form>
+  </template>
+
+  <!-- A caption row (#773): play, In and Out, the two lines in one text box,
+       the reading rate and a menu, on one line where there is room. The
+       classes play, play-start, play-end, start, end and caption-rate are
+       what the read-only gate and the tests key on. js/caption-rows.js
+       gives the row its menu, its keyboard and its following of the media. -->
   <template id="caption-template-holder">
     <div id="caption-template" class="caption">
-      <div class="caption-row caption-row-top">
-        <button class="play btn btn-primary btn-sm" onclick="playClip(this)">play clip <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-play"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg></button>
-        <button type="button" class="caption-rate" title=""></button>
+      <button type="button" class="play caption-play btn btn-primary btn-xs btn-square" onclick="playClip(this)" aria-label="Play clip" title="Play clip"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-play"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg></button>
+      <div class="caption-times">
+        <button type="button" class="play-start caption-seek btn btn-ghost btn-xs btn-square" onclick="seekTo(this)" aria-label="Go to In" title="Go to In"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-skip-forward"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" x2="19" y1="5" y2="19"></line></svg></button><input class="start" value="" oninput="captionChange()" aria-label="In" title="In" spellcheck="false">
+        <span class="caption-arrow" aria-hidden="true">→</span>
+        <button type="button" class="play-end caption-seek btn btn-ghost btn-xs btn-square" onclick="seekTo(this)" aria-label="Go to Out" title="Go to Out"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-skip-forward"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" x2="19" y1="5" y2="19"></line></svg></button><input class="end" value="" oninput="captionChange()" aria-label="Out" title="Out" spellcheck="false">
       </div>
-      <div class="caption-row">
-        <button class="play-start btn btn-outline btn-xs" onclick="seekTo(this)" style="margin-right:4px"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-skip-forward"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" x2="19" y1="5" y2="19"></line></svg></button><input class="start" value="" oninput="captionChange()">(In)
+      <div class="caption-text">
+        <textarea class="lines" rows="2" wrap="off" oninput="captionChange()" aria-label="Caption text"></textarea>
       </div>
-      <div class="caption-row">
-        <button class="play-end btn btn-outline btn-xs" onclick="seekTo(this)" style="margin-right:4px"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-skip-forward"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" x2="19" y1="5" y2="19"></line></svg></button><input class="end" value="" oninput="captionChange()">(Out)
-      </div>
-      <div class="caption-row">
-        <input class="line1" value="" oninput="captionChange()">
-      </div>
-      <div class="caption-row">
-        <input class="line2" value="" oninput="captionChange()">
-      </div>
-      <div class="caption-row btn-group btn-group-horizontal">
-        <button class="btn btn-outline btn-xs" onclick="addCaption(this)">insert <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-down-to-line"><line x1="12" x2="12" y1="17" y2="3"></line><polyline points="6 11 12 17 18 11"></polyline><path d="M19 21H5"></path></svg></button>
-        <button class="btn btn-outline btn-xs" onclick="mergeCaption(this)">merge <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-down-from-line"><line x1="12" x2="12" y1="21" y2="7"></line><polyline points="6 15 12 21 18 15"></polyline><path d="M19 3H5"></path></svg></button>
-        <button class="btn btn-outline btn-xs" onclick="deleteCaption(this)">delete <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-trash-2"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path><line x1="10" x2="10" y1="11" y2="17"></line><line x1="14" x2="14" y1="11" y2="17"></line></svg></button>
-      </div>
-      <div class="divider"></div>
+      <button type="button" class="caption-rate" title=""></button>
+      <details class="caption-menu">
+        <summary class="btn btn-ghost btn-xs btn-square" aria-label="Caption actions" title="Caption actions"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></summary>
+        <div class="caption-menu-list" role="menu">
+          <button type="button" role="menuitem" data-caption-action="insert"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Insert new caption</button>
+          <button type="button" role="menuitem" data-caption-action="merge"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" x2="12" y1="21" y2="7"/><polyline points="6 15 12 21 18 15"/><path d="M19 3H5"/></svg>Merge with next</button>
+          <hr class="caption-menu-sep" aria-hidden="true" />
+          <button type="button" role="menuitem" data-caption-action="delete"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>Delete</button>
+        </div>
+      </details>
     </div>
   </template>
 
@@ -454,8 +589,8 @@ If you are creating an open source application under a license compatible with t
                  an unbuilt class silently collapses the menu. Wide enough that the
                  longest indented submenu item stays on one line. -->
             <ul id="file-dropdown" tabindex="0" class="dropdown-content menu p-2 shadow bg-base-100 rounded-box" style="width:20rem">
-              <li><a id="upload-transcribe-btn">Upload & Transcribe</a></li>
-              <li><a id="upload-align-btn">Add Transcript</a></li>
+              <li><a id="upload-transcribe-btn">Transcribe…</a></li>
+              <li><a id="upload-align-btn">Corrected text…</a></li>
               <hr
               class="my-2 h-0 border border-t-0 border-solid border-neutral-700 opacity-25 dark:border-neutral-200" />
               <!-- Long output/input lists live in inline-expanding submenus (DaisyUI
@@ -463,8 +598,8 @@ If you are creating an open source application under a license compatible with t
                    all wiring (download links, modal toggles, custom elements) still
                    works. Mirrors the Glider native File menu (#428). -->
               <!-- Import is its own top-level category (#470): inputs sit
-                   above outputs, mirroring Upload & Transcribe / Add
-                   Transcript leading the menu. The former "Export / Import"
+                   above outputs, mirroring Transcribe… / Corrected
+                   text… leading the menu. The former "Export / Import"
                    submenu split in two; ids/targets of the items unchanged so
                    all wiring still works. Project items (.hyperaudio) and the
                    transcript document exports are injected at the top of
@@ -486,6 +621,7 @@ If you are creating an open source application under a license compatible with t
                 <details id="file-export-submenu">
                   <summary>Export</summary>
                   <ul>
+                    <li><label for="export-modal">Media (WAV / MP3 / MP4…)</label></li>
                     <li><export-json></export-json></li>
                     <li><export-ionosphere></export-ionosphere></li>
                     <li><publish-ionosphere></publish-ionosphere></li>
@@ -501,13 +637,13 @@ If you are creating an open source application under a license compatible with t
                     <li><a id="download-srt" href="" download="hyperaudio.srt">SRT (Captions)</a></li>
                     <li><a id="download-html" href="" download="hypertranscript.html">HTML</a></li>
                     <li><label id="download-hypertranscript" for="interactive-export-modal">Interactive Transcript</label></li>
-                    <li><label for="export-modal">Media (WAV / MP3 / MP4…)</label></li>
+                    <li><a id="download-original-media" href="" download="">Original media</a></li>
                   </ul>
                 </details>
               </li>
             </ul>
           </div>
-          <button id="strikethrough" class="btn btn-square btn-outline tooltip" data-tip="Strikethrough" style="margin-right:4px" aria-label="Strike through text">
+          <button id="strikethrough" class="btn btn-square btn-outline tooltip" data-tip="Select words to cut from audio and video" style="margin-right:4px" aria-label="Cut the selected words from the audio and video (strike out)">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-strikethrough"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/></svg>
           </button>
           <label id="remove-gaps-btn" for="remove-gaps-modal" class="btn btn-square btn-outline relative tooltip" data-tip="Skip gaps between speech" style="margin-right:4px" aria-label="Remove gaps between speech">
@@ -590,6 +726,15 @@ If you are creating an open source application under a license compatible with t
                     <span class="settings-text">Version</span>
                     <span id="settings-app-version" class="settings-value"></span>
                   </div>
+                  <!-- where the editor comes from, and who makes it (#44) -->
+                  <div class="settings-row">
+                    <span class="settings-text">Source code</span>
+                    <a id="settings-source-link" class="link settings-link" href="https://github.com/hyperaudio/hyperaudio-lite-editor" target="_blank" rel="noopener">GitHub</a>
+                  </div>
+                  <div class="settings-row">
+                    <span class="settings-text">The Hyperaudio Project</span>
+                    <a id="settings-hyperaudio-link" class="link settings-link" href="https://hyper.audio" target="_blank" rel="noopener">hyper.audio</a>
+                  </div>
                   <div class="settings-row">
                     <span class="settings-text">
                       Storage
@@ -605,6 +750,13 @@ If you are creating an open source application under a license compatible with t
                   </div>
                   <div class="settings-row">
                     <span class="settings-text">
+                      Tour of the editor
+                      <span class="settings-hint">A few cards pointing out the main parts of the editor.</span>
+                    </span>
+                    <button type="button" id="settings-tour" class="btn btn-sm btn-outline">Take the tour</button>
+                  </div>
+                  <div class="settings-row">
+                    <span class="settings-text">
                       Warnings you asked not to see again
                       <span id="settings-undismiss-hint" class="settings-hint"></span>
                     </span>
@@ -617,6 +769,13 @@ If you are creating an open source application under a license compatible with t
                     </span>
                     <button type="button" id="settings-forget-keys" class="btn btn-sm btn-outline">Forget</button>
                   </div>
+                  <label class="settings-row settings-row-toggle" for="setting-selection-bar">
+                    <span class="settings-text">
+                      Show a floating menu for selected words
+                      <span class="settings-hint">Strike out and Export, just above the words you select.</span>
+                    </span>
+                    <input type="checkbox" id="setting-selection-bar" class="toggle toggle-primary" />
+                  </label>
                   <!-- shown only while something in the page is marked
                        data-experimental (js/experimental-features.js) -->
                   <label class="settings-row settings-row-toggle" for="setting-experimental" id="setting-experimental-row">
@@ -686,12 +845,26 @@ If you are creating an open source application under a license compatible with t
                 </div>
                 <input type="radio" name="settings-tab" id="settings-tab-playback" class="tab" aria-label="Playback" />
                 <div class="tab-content settings-panel bg-base-100 border-base-300 rounded-box" id="settings-panel-playback">
+                  <label class="settings-row settings-row-toggle" for="setting-click-moves-playhead">
+                    <span class="settings-text">
+                      Click a word to move the playhead there
+                      <span class="settings-hint">While the media is paused, and it never starts playing. A double-click still plays from a word when the setting below is on.</span>
+                    </span>
+                    <input type="checkbox" id="setting-click-moves-playhead" class="toggle toggle-primary" />
+                  </label>
                   <label class="settings-row settings-row-toggle" for="setting-play-on-dblclick">
                     <span class="settings-text">
                       Double-click a word to play from it
-                      <span class="settings-hint">Off: a double-click only moves the playhead there.</span>
+                      <span class="settings-hint">Off: a double-click selects the word instead.</span>
                     </span>
                     <input type="checkbox" id="setting-play-on-dblclick" class="toggle toggle-primary" />
+                  </label>
+                  <label class="settings-row settings-row-toggle" for="setting-underline-current-word">
+                    <span class="settings-text">
+                      Underline the current word
+                      <span class="settings-hint">The word the media is on, and where play resumes once paused.</span>
+                    </span>
+                    <input type="checkbox" id="setting-underline-current-word" class="toggle toggle-primary" />
                   </label>
                 </div>
               </div>
@@ -724,22 +897,10 @@ If you are creating an open source application under a license compatible with t
           </div>
         </div>
         <div class="navbar-end" style="padding-right: 8px;">
-          <!--<label for="captions-modal" class="btn btn-outline gap-2" style="margin-right:4px">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-subtitles"><path d="M7 13h4"></path><path d="M15 13h2"></path><path d="M7 9h2"></path><path d="M13 9h4"></path><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10Z"></path></svg>
-          </label>-->
-          <input type="checkbox" id="captions-modal" class="modal-toggle" tabindex="-1" aria-hidden="true" />
-          <div class="modal" style="content-visibility: hidden;">
-            <div class="modal-box relative">
-              <label for="captions-modal" class="btn btn-sm btn-circle absolute right-2 top-2" aria-label="Close">✕</label>
-              <button id="regenerate-btn" class="btn btn-disabled btn-outline btn-primary">Re-generate Captions from Transcript <svg id="regenerate-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list-restart"><path d="M21 6H3"></path><path d="M7 12H3"></path><path d="M7 18H3"></path><path d="M12 18a5 5 0 0 0 9-3 4.5 4.5 0 0 0-4.5-4.5c-1.33 0-2.54.54-3.41 1.41L11 14"></path><path d="M11 10v4h4"></path></svg></button>
-              <div id="caption-editor">
-                <center>Preparing captions....</center>
-              </div>
-              <!--<caption-service></caption-service>-->
-            </div>
-          </div>
+          <!-- the share glyph, a box with an arrow out of it (#730): the
+               download tray it replaced read as "download" -->
           <label id="export-media-btn" for="export-modal" class="btn btn-square btn-primary tooltip" data-tip="Export media" style="margin-right:4px" aria-label="Export media">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-download"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-share"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" x2="12" y1="2" y2="15"/></svg>
           </label>
           <label id="new-transcription-btn" for="transcribe-modal" class="btn btn-primary gap-2">
             <span id="transcribe-label">NEW</span>
@@ -960,7 +1121,14 @@ If you are creating an open source application under a license compatible with t
         <option value="1.2">1.2×</option>
         <option value="1" selected>1×</option>
         <option value="0.8">0.8×</option>
+        <option value="0.6">0.6×</option>
+        <option value="0.4">0.4×</option>
       </select>
+      <!-- where the editor comes from (#44), for people arriving from a post:
+           a faint GitHub mark at the far right of the play bar, away from the
+           editing controls. Settings ▸ Application has the source and
+           hyper.audio links in words. -->
+      <a id="github-link" href="https://github.com/hyperaudio/hyperaudio-lite-editor" target="_blank" rel="noopener" class="btn btn-square btn-sm btn-ghost tooltip" data-tip="Source code on GitHub" aria-label="Source code on GitHub"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
     </div>
     <!-- The "captions have been edited" notice lived here until #506 — it now
          rides the shared #project-dialog chassis (hyperaudio-save.js). -->
@@ -1005,13 +1173,15 @@ If you are creating an open source application under a license compatible with t
         <div style="display:flex; gap:20px; margin-top:6px">
           <label style="display:flex; gap:8px; align-items:center; cursor:pointer">
             <input type="radio" name="export-dest" id="export-dest-download" class="radio radio-primary radio-sm" checked />
-            <span class="label-text">Download</span>
+            <span class="label-text">Save as a file</span>
           </label>
           <label style="display:flex; gap:8px; align-items:center; cursor:pointer">
             <input type="radio" name="export-dest" id="export-dest-recents" class="radio radio-primary radio-sm" />
-            <span class="label-text">Add to Recents</span>
+            <span class="label-text">Save as a new project</span>
           </label>
         </div>
+        <!-- what the chosen destination does, in its own words (#731) -->
+        <div id="export-dest-note" style="font-size:82%; opacity:0.7; margin-top:6px"></div>
       </div>
       <label id="export-adjust-row" style="display:none; gap:10px; align-items:center; margin-top:14px; cursor:pointer">
         <input type="checkbox" id="export-adjust" class="toggle toggle-primary" />
@@ -1040,6 +1210,11 @@ If you are creating an open source application under a license compatible with t
       <label id="export-burn-row" style="display:none; gap:10px; align-items:center; margin-top:14px; cursor:pointer">
         <input type="checkbox" id="export-burn" class="toggle toggle-primary" />
         <span class="label-text">Burn captions into the video (word-level highlight)</span>
+      </label>
+      <!-- the colour of the word being spoken (#729); the rest stays white -->
+      <label id="export-caption-colour-row" style="display:none; gap:10px; align-items:center; margin-top:8px; padding-left:2px; cursor:pointer">
+        <span class="label-text">Highlight colour</span>
+        <input type="color" id="export-caption-colour" value="#ffe14d" style="width:44px; height:28px; padding:2px; border:1px solid oklch(var(--bc) / 0.2); border-radius:6px; background:transparent; cursor:pointer" aria-label="Highlight colour of burned-in captions" />
       </label>
       <!-- Portrait and square video for Reels, TikTok and Shorts (#690):
            video formats only. The preview is the player's current frame as
@@ -1091,7 +1266,7 @@ If you are creating an open source application under a license compatible with t
         </label>
         <label id="export-project-row" style="display:none; gap:10px; align-items:center; margin-top:14px; cursor:pointer">
           <input type="checkbox" id="export-project" class="toggle toggle-primary" />
-          <span class="label-text">Download a new project (.hyperaudio) — edits applied, struck words removed, safe to share</span>
+          <span class="label-text">Download a new project (.hyperaudio) – <span id="export-project-note">edits applied, struck words removed, safe to share</span></span>
         </label>
       </details>
       <label id="export-zip-row" style="display:none; gap:10px; align-items:center; margin-top:14px; cursor:pointer">
@@ -1154,6 +1329,14 @@ If you are creating an open source application under a license compatible with t
           <div class="tab-content bg-base-100 border-base-300 rounded-box p-10">
             <client-whisper-service templateSelector="#whisper-client-template"></client-whisper-service>
           </div>
+          <!-- experimental (#815): the tab is out of the page unless Settings
+               turns it on. Only its radio is marked: a panel shows only right
+               after a checked radio, so the form stays in the page, hidden,
+               and the editor's lists of engine inputs find it at load. -->
+          <input type="radio" name="local_tabs" class="tab" style="width:150px; white-space:nowrap" aria-label="More languages" data-experimental />
+          <div class="tab-content bg-base-100 border-base-300 rounded-box p-10" id="more-languages-panel">
+            <client-more-languages-service templateSelector="#more-languages-template"></client-more-languages-service>
+          </div>
         </div>
       </div>
 
@@ -1167,7 +1350,7 @@ If you are creating an open source application under a license compatible with t
           <div class="tab-content bg-base-100 border-base-300 rounded-box p-10">
             <deepgram-service templateSelector="#deepgram-modal-template"></deepgram-service>
           </div>
-          <input type="radio" name="cloud_tabs" class="tab" style="width:150px; white-space:nowrap" aria-label="Parakeet (HF)" />
+          <input type="radio" name="cloud_tabs" class="tab" style="width:150px; white-space:nowrap" aria-label="Hugging Face" />
           <div class="tab-content bg-base-100 border-base-300 rounded-box p-10">
             <parakeet-hf-service templateSelector="#parakeet-hf-modal-template"></parakeet-hf-service>
           </div>
@@ -1180,19 +1363,27 @@ If you are creating an open source application under a license compatible with t
   <div class="modal">
     <div class="modal-box">
       <label for="align-modal" class="btn btn-sm btn-circle absolute right-2 top-2" aria-label="Close">✕</label>
-      <h3 class="font-bold text-lg"  style="margin-bottom:16px">Align</h3>
-      
+      <!-- Corrected text (#845, js/corrected-text.js): the ids are the old
+           Align dialog's, kept for anything outside the page that opens it -->
+      <h3 class="font-bold text-lg" style="margin-bottom:8px">Corrected text</h3>
+      <p class="text-sm" style="margin-bottom:16px">For <strong id="align-project-name">this project</strong>. Each word keeps the time of the word it replaces.</p>
+
       <div class="flex flex-col gap-4 w-full">
-        <textarea 
-          id="align-text-input" 
-          name="align-text-input" 
-          placeholder="Paste the transcript text you want to align with the media here..." 
-          class="textarea textarea-bordered w-full h-48" 
+        <textarea
+          id="align-text-input"
+          name="align-text-input"
+          aria-label="Corrected text"
+          placeholder="Paste the corrected text here, or choose a file below"
+          class="textarea textarea-bordered w-full h-48"
           rows="8"></textarea>
+        <label class="form-control w-full">
+          <span class="label-text" style="margin-bottom:4px">Or a file: plain text, SRT or WebVTT</span>
+          <input id="align-file-input" type="file" title="" aria-label="Corrected text file" accept=".txt,.srt,.vtt,text/plain,text/vtt,application/x-subrip" class="file-input w-full" />
+        </label>
       </div>
-      
+
       <div class="modal-action">
-        <button id="align-text-btn" class="btn btn-primary">ALIGN</button>
+        <button id="align-text-btn" class="btn btn-primary">Replace text</button>
       </div>
 
     </div>
@@ -1266,18 +1457,18 @@ If you are creating an open source application under a license compatible with t
   </div>
 
 
-  <script src="js/hyperaudio-push-notification.js"></script>
+  <script src="js/hyperaudio-push-notification.js?v=1.3.34"></script>
   <script src="js/hyperaudio-lite.js?v=2.6.4"></script>
-  <script src="js/search-match.js?v=1.3.25"></script>
-  <script src="js/hyperaudio-lite-extension.js?v=0.7.4"></script>
-  <script src="js/caption.js?v=1.3.21"></script>
-  <script src="js/caption-abbreviations.js?v=1.3.21"></script>
-  <script src="js/language-guess.js?v=1.3.21"></script>
-  <script src="js/transcript-serializer.js?v=1.1.8"></script>
+  <script src="js/search-match.js?v=1.3.44"></script>
+  <script src="js/hyperaudio-lite-extension.js?v=0.7.5"></script>
+  <script src="js/caption.js?v=1.3.42"></script>
+  <script src="js/caption-abbreviations.js?v=1.3.44"></script>
+  <script src="js/language-guess.js?v=1.3.44"></script>
+  <script src="js/transcript-serializer.js?v=1.3.44"></script>
   <script src="js/transcript-lifecycle.js?v=1.2.0"></script>
-  <script src="js/transcript-gateway.js?v=1.3.0"></script>
-  <script src="js/transcript-maintenance.js?v=1.3.0"></script>
-  <script src="js/editor-core.js?v=1.3.27"></script>
+  <script src="js/transcript-gateway.js?v=1.3.39"></script>
+  <script src="js/transcript-maintenance.js?v=1.3.39"></script>
+  <script src="js/editor-core.js?v=1.3.60"></script>
 
 
   <import-deepgram-json></import-deepgram-json>
@@ -1285,9 +1476,9 @@ If you are creating an open source application under a license compatible with t
   <import-vtt></import-vtt>
   
 
-  <script src="js/editor-file-menu.js?v=1.2.5"></script>
+  <script src="js/editor-file-menu.js?v=1.3.58"></script>
 
-  <script src="./js/hyperaudio-lite-editor-export.js?v=1.3.25" type="module"> </script>
+  <script src="./js/hyperaudio-lite-editor-export.js?v=1.3.59" type="module"> </script>
   <!-- end of localstorage additions -->
 
   <!-- caption editor additions -->
@@ -1300,52 +1491,54 @@ If you are creating an open source application under a license compatible with t
       width: 36ch;
     }
 
-    div.caption {
-      padding: 16px;
-    }
-
-    .caption-row {
-      padding: 4px;
-    }
-
+    /* the captions column (#773): as wide as the transcript with its
+       timecodes showing, centred like it */
     #captions-display {
-      width: 520px;
-      padding-top: 40px;
+      width: min(100%, calc(520px + var(--timecode-room, 60px)));
+      padding: 42px 0 12px;
     }
 
   </style>
-  <script src="js/editor-main.js?v=1.3.22"></script>
-  <script src="js/find-replace.js?v=1.3.25"></script>
-  <script src="js/transcript-history.js?v=1.3.1"></script>
+  <script src="js/editor-main.js?v=1.3.60"></script>
+  <script src="js/find-replace.js?v=1.3.59"></script>
+  <script src="js/transcript-history.js?v=1.3.59"></script>
   <!-- device limits benchmark — inert without ?bench=1 in the URL -->
   <script src="js/transcript-bench.js?v=1.3.0"></script>
-  <script src="js/stream-stretch.js?v=0.8.6"></script>
-  <script src="js/transcript-selection.js?v=1.3.27"></script>
-  <script src="js/media-export.js?v=1.3.27"></script>
+  <script src="js/stream-stretch.js?v=1.3.44"></script>
+  <script src="js/transcript-selection.js?v=1.3.45"></script>
+  <script src="js/selection-length.js?v=1.3.48"></script>
+  <script src="js/selection-menu.js?v=1.3.48"></script>
+  <script src="js/media-export.js?v=1.3.59"></script>
   <!-- speaker-coloured caption downloads (#536) -->
-  <script src="js/caption-speaker-colours.js?v=1.3.21"></script>
+  <script src="js/caption-speaker-colours.js?v=1.3.44"></script>
   <!-- word-level / karaoke VTT export (#387 part 1) -->
-  <script src="js/word-vtt.js?v=1.1.9"></script>
+  <script src="js/word-vtt.js?v=1.3.44"></script>
   <!-- end of caption editor additions -->
 
   <!-- responsive small-screen UI toggles (#349) -->
-  <script src="js/responsive.js?v=1.3.11"></script>
+  <script src="js/responsive.js?v=1.3.44"></script>
 
   <!-- keyboard operability for modal label-buttons (#402) -->
-  <script src="js/a11y.js?v=0.8.3"></script>
+  <script src="js/a11y.js?v=1.3.60"></script>
 
   <!-- service worker script for PWA -->
   <!-- demo (#691): no service worker; js/demo.js removes one left installed -->
-  <script type="module" src="js/editor-audio-cut.js?v=1.3.29"></script>
+  <script type="module" src="js/editor-audio-cut.js?v=1.3.59"></script>
 
   <!-- .hyperaudio project save/open + OPFS autosave (spec: docs/format/) -->
-  <script src="js/hyperaudio-save.js?v=1.3.28"></script>
-  <script src="js/tpme.js?v=1.3.22"></script>
-  <script src="js/hyperaudio-library.js?v=1.3.28"></script>
-  <script src="js/media-first-frame.js?v=1.3.20"></script>
-  <script src="js/media-posters.js?v=1.3.20"></script>
+  <script src="js/hyperaudio-save.js?v=1.3.59"></script>
+  <script src="js/tpme.js?v=1.3.56"></script>
+  <script src="js/hyperaudio-library.js?v=1.3.56"></script>
+  <script src="js/transcribe-from-project.js?v=1.3.56"></script>
+  <script src="js/transcribe-sources.js?v=1.3.56"></script>
+  <script src="js/corrected-text.js?v=1.3.55"></script>
+  <script src="js/media-first-frame.js?v=1.3.56"></script>
+  <script src="js/media-posters.js?v=1.3.44"></script>
+  <script src="js/media-unplayable.js?v=1.3.44"></script>
+  <script src="js/original-media-download.js?v=1.3.44"></script>
+  <script src="js/caption-rows.js?v=1.3.60"></script>
   <!-- transcript document exports: TXT / Markdown (#467) -->
-  <script src="js/transcript-doc-export.js?v=1.3.25"></script>
+  <script src="js/transcript-doc-export.js?v=1.3.58"></script>
 
 
   <script src="js/editor-svg.js?v=0.6.12"></script>

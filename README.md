@@ -23,8 +23,10 @@ Portable :iphone:
 
 Transcribe right in your browser, or through a cloud service with your own key.
 
-- **Local (in‑browser, no key, private):** Parakeet and Whisper run entirely on your machine — the audio never leaves the browser.
-- **Cloud (bring your own key):** AssemblyAI, Deepgram, and Parakeet via HuggingFace — fast, accurate, with word‑level timing.
+- **Local (in‑browser, no key, private):** Parakeet and Whisper run entirely on your machine — the audio never leaves the browser. With Settings ▸ Experimental features on, a More languages tab adds models made for one language each, starting with Swecha Gonthuka for Telugu.
+- **Cloud (bring your own key):** AssemblyAI, Deepgram, and Hugging Face or DeepInfra (Nemotron, Whisper or Qwen) — fast, accurate, with word‑level timing. A DeepInfra key also labels speakers with Nemotron.
+
+Every engine is a converter and a client, and a new one is the same two files: see [Adding a speech-to-text engine](docs/adding-an-stt-engine.md).
 
 <img alt="Transcribe dialog — local engines" src="docs/images/transcribe-dialog-local.png" width="330"> <img alt="Transcribe dialog — cloud engines" src="docs/images/transcribe-dialog-cloud.png" width="330">
 
@@ -36,7 +38,7 @@ Paste an existing transcript and align it to the media to recover word‑level t
 
 ### Your work lives in a project library
 
-Every transcript is a project: edits autosave continuously, recent projects sit one click away in the sidebar, and each can be renamed, starred, duplicated, exported or deleted from its row menu.
+Every transcript is a project: edits autosave continuously, recent projects sit one click away in the sidebar, and each can be renamed, starred, duplicated, exported or deleted from its row menu. Each project exports as a single .hyperaudio file, described in [The .hyperaudio file format](docs/hyperaudio-format.md).
 
 <img alt="The project library in the sidebar" src="docs/images/project-library.png" width="300">
 
@@ -46,11 +48,11 @@ Edit in the usual way — fix words, add punctuation, split and merge paragraphs
 
 <img alt="Search and replace" src="docs/images/search-and-replace.png" width="860">
 
-### Strike out to redact and cut
+### Strike out to cut
 
-Strike out words to remove them — from the transcript, from playback, and from any exported media.
+Strike out words to cut them from playback and from Edited media exports. Struck words stay in the transcript, shown struck through, and in the transcript downloads (HTML, Markdown, Word and Hyperaudio JSON). To share a recording with words removed, export Edited media.
 
-<img alt="Strike out to redact" src="docs/images/strikeout-to-redact.png" width="860">
+<img alt="Strike out to cut" src="docs/images/strikeout-to-redact.png" width="860">
 
 ### Remove silent gaps
 
@@ -61,7 +63,7 @@ Skip silences during playback and in export, with a simple on/off switch and adv
 
 ### Caption editor
 
-Switch into caption mode to review and fine‑tune cues line by line, with timings kept in sync.
+Switch to the captions view to work through the cues one row at a time: play, In and Out, the two lines of text and the reading rate. The cue that is playing is marked and kept in view, a time can be set from the playhead or nudged from the keyboard, and the row's menu inserts, merges and deletes.
 
 <img alt="Caption editor" src="docs/images/caption-editor.png" width="860">
 
@@ -101,7 +103,7 @@ Since v1.0.0 your work lives in a **project library** in the browser: edits auto
 
 ### How to Use
 
-Edit in the usual way – add punctuation, create and merge paragraphs etc. Place speaker names in square brackets ie [Maria]. It's recommended that in order to maintain word timings you don't paste large blocks of text. Double-click on words to set the playhead at that point.
+Edit in the usual way – add punctuation, create and merge paragraphs etc. Place speaker names in square brackets ie [Maria]. It's recommended that in order to maintain word timings you don't paste large blocks of text. Double-click on words to set the playhead at that point. To see which edits keep word timings, and which downloads keep struck words, read [Editing the text, and what it does to the timings](docs/editing-and-timings.md).
 
 ### Lightweight, Performant and Installable
 
@@ -204,19 +206,17 @@ Contributions are welcome! See [CONTRIBUTING.md](./CONTRIBUTING.md) for how to g
 
 ### Licensing
 
-`Hyperaudio Lite Editor`'s source code is provided under a **triple license model**.
+`Hyperaudio Lite Editor`'s source code is provided under a **dual license model**.
 
 #### Open source license
 
-If you are creating an open source application under a license compatible with the GNU Affero GPL license v3, you may use `Hyperaudio Lite Editor` for free under the terms of the [AGPL-3.0](./LICENSE). This is the default license for `Hyperaudio Lite Editor`.
-
-#### Non-commercial use
-
-If you are a non-commerical / not-for-profit entity or organisation and wish to to use this software for non-commercial please contact [mark@hyperaud.io](mailto:mark@hyperaud.io) to use `Hyperaudio Lite Editor` for free under the terms of the [MIT License](/.LICENSE-MIT)
+If you are creating an application under a license compatible with the GNU Affero GPL license v3, you may use `Hyperaudio Lite Editor` for free under the terms of the [AGPL-3.0](./LICENSE). This is the default license for `Hyperaudio Lite Editor`, and it applies to everyone, companies and not-for-profit organisations alike. In short, you may use, change and share the editor freely, and anyone who changes it and runs it for others or passes it on makes their changes available under the same terms.
 
 #### Commercial license
 
-If you'd like to use `Hyperaudio Lite Editor` to develop commercial sites, tools, and applications, the Commercial License is the appropriate license. With this option, your source code is kept proprietary. To enquire about a `Hyperaudio Lite Editor` Commercial License please contact [mark@hyperaud.io](mailto:mark@hyperaud.io).
+If you'd like to use `Hyperaudio Lite Editor` to develop sites, tools and applications whose source code is kept proprietary, the Commercial License is the appropriate license. To enquire about a `Hyperaudio Lite Editor` Commercial License please contact [mark@hyperaud.io](mailto:mark@hyperaud.io).
+
+The vendored `hyperaudio-lite` player and caption library in `js/` and `css/` are separate projects under the MIT license and keep their own notices.
 
 ### Support
 

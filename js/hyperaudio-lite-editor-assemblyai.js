@@ -1,8 +1,8 @@
 /**
  * hyperaudio-lite-editor-assemblyai.js
  * (C) The Hyperaudio Project
- * @version 0.8.4 — last changed in release 0.8.4
- * @license MIT
+ * @version 1.3.56 — last changed in release 1.3.56
+ * @license AGPL-3.0-only
  *
  * AssemblyAI (Cloud) transcription — called directly from the browser with the
  * user's own API key, no backend (#390). AssemblyAI's REST API is CORS-open
@@ -53,16 +53,6 @@ class AssemblyAIService extends HTMLElement {
     super();
   }
 
-  clearMediaUrl(event) {
-    event.preventDefault();
-    document.querySelector('#assemblyai-media').value = "";
-  }
-
-  clearFilePicker(event) {
-    event.preventDefault();
-    document.querySelector('#assemblyai-file').value = "";
-  }
-
   updatePlayerWithLocalFile() {
     const file = document.querySelector('#assemblyai-file').files[0];
     if (!file) return;
@@ -84,11 +74,10 @@ class AssemblyAIService extends HTMLElement {
     const file = document.querySelector('#assemblyai-file').files[0];
 
     if (apiKey === "" || (file === undefined && media === "")) {
-      document.querySelector('#hypertranscript').innerHTML =
-        assemblyaiErrorHtml("Please provide your AssemblyAI API key and either a media link or a file.");
       if (typeof setTranscriptBusy === 'function') {
         setTranscriptBusy(false);
       }
+      showAssemblyAIError("Please provide your AssemblyAI API key and either a media link or a file.");
       return;
     }
 
@@ -163,8 +152,7 @@ class AssemblyAIService extends HTMLElement {
 customElements.define('assemblyai-service', AssemblyAIService);
 
 function addAssemblyAIListeners(el) {
-  document.querySelector('#assemblyai-file').addEventListener('change', el.clearMediaUrl);
-  document.querySelector('#assemblyai-media').addEventListener('change', el.clearFilePicker);
+  // choosing a file clears the URL and a URL the file: transcribe-sources.js (#599)
   document.querySelector('#assemblyai-file').addEventListener('change', el.updatePlayerWithLocalFile);
 
   document.querySelector('#assemblyai-submit-btn').addEventListener('click', (event) => {
@@ -199,11 +187,14 @@ async function runAssemblyAI(apiKey, file, media, opts) {
   let audioUrl = media;
 
   if (file !== undefined) {
+    // a video goes up as its sound only (#788, js/cloud-audio.js)
+    const upload = window.HyperaudioCloudAudio
+      ? await window.HyperaudioCloudAudio.audioForUpload(file, file.name) : { blob: file };
     setAssemblyAIStatus("Uploading…");
     const up = await fetch(`${ASSEMBLYAI_BASE}/upload`, {
       method: 'POST',
       headers: { 'Authorization': apiKey },
-      body: file,
+      body: upload.blob,
     });
     if (!up.ok) throw new Error(up.status);
     audioUrl = (await up.json()).upload_url;
@@ -256,59 +247,29 @@ function setAssemblyAIStatus(text) {
   if (el) el.textContent = text;
 }
 
-// Build the transcript HTML from AssemblyAI's word list (start/end in ms) — the
-// same data-m / data-d span shape the other engines produce.
+// The transcript on the page from AssemblyAI's completed transcript: the
+// words and the language come from js/converters/assemblyai.js (#751).
 function assemblyaiParseData(json) {
-  const maxWordsInPara = 100;
-  const significantGapInSeconds = 4.0;
-  const words = json.words;
-  const showDiarization = words.some((w) => w.speaker !== null && w.speaker !== undefined);
+  const converted = window.HyperaudioConverters.assemblyai(json);
+  const hyperTranscript = jsonToHTML({ words: converted.words, paragraphs: converted.paragraphs });
 
-  let hyperTranscript = "<article>\n <section>\n  <p>\n   ";
-  let previousEndSec = 0;
-  let wordsInPara = 0;
-
-  const language = json.language_code || (document.querySelector('#assemblyai-language') || {}).value || "";
-  const track = document.querySelector('#hyperplayer-vtt');
+  const language = converted.language || (document.querySelector('#assemblyai-language') || {}).value || "";
+  // finishing while another project is open (#715): its track is not ours
+  const background = typeof window.hyperaudioTranscriptionInBackground === 'function' && window.hyperaudioTranscriptionInBackground();
+  const track = background ? null : document.querySelector('#hyperplayer-vtt');
   if (track) {
     track.label = language;
     track.srcLang = language;
   }
 
-  words.forEach((element, index) => {
-    const startSec = element.start / 1000;
-    const endSec = element.end / 1000;
-    wordsInPara++;
-
-    // paragraph break on a long gap (only after sentence-final punctuation) or
-    // when a paragraph gets too long
-    if ((previousEndSec !== 0 && (startSec - previousEndSec) > significantGapInSeconds) || wordsInPara > maxWordsInPara) {
-      const prevWord = (words[index - 1] && words[index - 1].text) || "";
-      const lastChar = prevWord.charAt(prevWord.length - 1);
-      if (lastChar === "." || lastChar === "?" || lastChar === "!") {
-        hyperTranscript += "\n  </p>\n  <p>\n   ";
-        wordsInPara = 0;
-      }
-    }
-
-    // new paragraph + speaker label on speaker change (or the first word)
-    if ((showDiarization && index > 0 && element.speaker !== words[index - 1].speaker) || index === 0) {
-      if (index > 0) {
-        hyperTranscript += "\n  </p>\n  <p>\n   ";
-        wordsInPara = 0;
-      }
-      if (showDiarization) {
-        hyperTranscript += `<span class="speaker" data-m='${element.start}' data-d='0'>[speaker-${element.speaker}] </span>`;
-      }
-    }
-
-    hyperTranscript += `<span data-m='${element.start}' data-d='${element.end - element.start}'>${element.text} </span>`;
-    previousEndSec = endSec;
-  });
-
-  hyperTranscript += "\n </p> \n </section>\n</article>\n ";
-  hyperTranscript = hyperTranscript.replace(/<p>\s*<\/p>\s*/g, '');
-
+  // languageCode: what AssemblyAI says the language IS (it may have been
+  // detected), beside the picker's label the info panel shows
+  const info = assemblyaiTranscriptionStart !== 0
+    ? { ...assemblyaiTranscriptionMeta, languageCode: language, seconds: (Date.now() - assemblyaiTranscriptionStart) / 1000 } : null;
+  // finished while another project is open: it goes to Recents, and the screen stays where it is (#715)
+  if (typeof window.hyperaudioKeepTranscription === 'function' && window.hyperaudioKeepTranscription({ html: hyperTranscript, info })) {
+    return;
+  }
   document.querySelector("#hypertranscript").innerHTML = hyperTranscript;
 
   const showSpeakers = document.querySelector('#show-speakers');
@@ -318,10 +279,8 @@ function assemblyaiParseData(json) {
 
   document.querySelector('#download-html').setAttribute('href', 'data:text/html,' + encodeURIComponent(hyperTranscript));
 
-  if (typeof setTranscriptionInfo === 'function' && assemblyaiTranscriptionStart !== 0) {
-    // languageCode: what AssemblyAI says the language IS (it may have been
-    // detected), beside the picker's label the info panel shows
-    setTranscriptionInfo({ ...assemblyaiTranscriptionMeta, languageCode: language, seconds: (Date.now() - assemblyaiTranscriptionStart) / 1000 });
+  if (typeof setTranscriptionInfo === 'function' && info !== null) {
+    setTranscriptionInfo(info);
   }
   if (typeof setTranscriptBusy === 'function') {
     setTranscriptBusy(false);
@@ -335,6 +294,21 @@ function assemblyaiErrorHtml(message) {
   return '<div class="vertically-centre"><img src="' + errorSvg + '" width="50" alt="error" style="margin: auto; display: block;"><br/><center>' + message + '</center></div>';
 }
 
+// An error card is a message, not a document (#628), and the editor's notice
+// helper is where a failed transcription is accounted for (#763, #764): the
+// previous project's row is left unlit, and a failure that arrives while the
+// user is viewing another project becomes a corner notice instead of a card
+// painted over that project. Written straight into the transcript only when
+// the helper is not there (the engine loaded on its own).
+function showAssemblyAIError(message) {
+  const html = assemblyaiErrorHtml(message);
+  if (typeof showTranscriptNotice === 'function') {
+    showTranscriptNotice(html);
+  } else {
+    document.querySelector('#hypertranscript').innerHTML = html;
+  }
+}
+
 function displayAssemblyAIError(error) {
   if (typeof setTranscriptBusy === 'function') {
     setTranscriptBusy(false);
@@ -346,7 +320,7 @@ function displayAssemblyAIError(error) {
   } else if (e.indexOf("400") >= 0 || e.indexOf("422") >= 0) {
     msg = "Sorry.<br/>The media could not be read — check the file or URL.";
   }
-  document.querySelector('#hypertranscript').innerHTML = assemblyaiErrorHtml(msg);
+  showAssemblyAIError(msg);
   console.error("AssemblyAI error:", error);
 }
 
@@ -354,6 +328,5 @@ function displayAssemblyAINoWords() {
   if (typeof setTranscriptBusy === 'function') {
     setTranscriptBusy(false);
   }
-  document.querySelector('#hypertranscript').innerHTML =
-    assemblyaiErrorHtml("Sorry.<br/>No words were detected.<br/>Please verify that the audio contains speech.");
+  showAssemblyAIError("Sorry.<br/>No words were detected.<br/>Please verify that the audio contains speech.");
 }

@@ -25,6 +25,15 @@
  * Kept to this one file (and two lines of index.html) so the branch stays
  * easy to bring up to date with main.
  */
+// demo (#691): the editor's tour (js/tour.js), trimmed for an embedded demo and
+// set to play itself. The step about transcribing is left out, since the demo
+// doesn't offer it; the cards advance on their own until the visitor clicks or
+// presses a key.
+window.HyperaudioTourConfig = {
+  autoAdvanceMs: 4500,
+  skip: ['Transcribe'],
+};
+
 (function () {
   // The example projects, relative to index.html. The first opens on load.
   const EXAMPLES = [
@@ -116,6 +125,9 @@
   style.textContent = [
     // the File menu: transcription, import, export and downloads alike
     '.dropdown:has(#file-dropdown)',
+    // a Recents row's Retranscribe and Corrected text, which both transcribe
+    '.recents-menu-transcribe',
+    '.recents-menu-corrected',
   ].join(',\n') + ' { display: none !important; }\n'
     // the intro text in the page stays hidden while the examples open
     + 'html.demo-starting #hypertranscript { visibility: hidden; }';
@@ -123,7 +135,8 @@
 
   // --- NEW and Export media: shown, but not available -----------------------
   // Both are labels that open a dialog by checking its toggle; a click stopped
-  // in the capture phase never reaches them, and says why instead.
+  // in the capture phase never reaches them, and says why instead. The
+  // selection bar's Export opens the same dialog, so it says the same.
   const UNAVAILABLE = {
     'new-transcription-btn': {
       title: 'Transcription isn\u2019t available in this demo',
@@ -157,11 +170,11 @@
     toggle.checked = true;
   };
   document.addEventListener('click', (event) => {
-    const button = event.target.closest && event.target.closest('#new-transcription-btn, #export-media-btn');
+    const button = event.target.closest && event.target.closest('#new-transcription-btn, #export-media-btn, .selection-menu-export');
     if (!button) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    showUnavailable(UNAVAILABLE[button.id]);
+    showUnavailable(UNAVAILABLE[button.id === 'new-transcription-btn' ? button.id : 'export-media-btn']);
   }, true);
 
   // --- the example projects -------------------------------------------------

@@ -1,15 +1,17 @@
 /**
  * media-export.js
  * (C) The Hyperaudio Project
- * @version 1.3.27 — last changed in release 1.3.27
- * @license MIT
+ * @version 1.3.59 — last changed in release 1.3.59
+ * @license AGPL-3.0-only
  *
  * Media export via mediabunny (#289, #291, #292): export the loaded media as
  * WAV / M4A (AAC) / Ogg (Opus) / MP3, or — when the source has video — MP4 /
  * WebM, either:
  *
- *  - "Entire media": a straight conversion of the whole file (mediabunny's
- *    Conversion API — transmuxes when possible, transcodes when needed), or
+ *  - "Entire media": a straight copy of the whole file into the new container
+ *    (mediabunny's Conversion API) when the source's codecs are the ones the
+ *    format promises, and otherwise the edited pipeline below with the whole
+ *    file as its one section (#866), or
  *  - "Edited media": with strikeouts and skipped silences removed. The kept
  *    sections come from the same computePlayableSections model that playback
  *    skipping uses (exposed as window.getPlayableSections). Audio is decoded
@@ -80,14 +82,17 @@
     }
   };
 
+  // Listed as the dialog offers them (#728): video then audio, the format
+  // most people want first in each, each described by what it is for.
   const FORMATS = [
-    { id: 'wav',  label: 'WAV (uncompressed audio)', ext: 'wav',  mime: 'audio/wav',  kind: 'audio', codec: 'pcm-s16', make: (mb) => new mb.WavOutputFormat() },
-    { id: 'm4a',  label: 'M4A (AAC audio)',          ext: 'm4a',  mime: 'audio/mp4',  kind: 'audio', codec: 'aac',     make: (mb) => new mb.Mp4OutputFormat() },
-    { id: 'ogg',  label: 'Ogg (Opus audio)',         ext: 'ogg',  mime: 'audio/ogg',  kind: 'audio', codec: 'opus',    make: (mb) => new mb.OggOutputFormat() },
-    { id: 'mp3',  label: 'MP3 (audio)',              ext: 'mp3',  mime: 'audio/mpeg', kind: 'audio', codec: 'mp3',     make: (mb) => new mb.Mp3OutputFormat(), needsMp3: true },
-    { id: 'mp4',  label: 'MP4 (H.264 video + AAC)',  ext: 'mp4',  mime: 'video/mp4',  kind: 'video', vcodec: 'avc',  acodec: 'aac',  make: (mb) => new mb.Mp4OutputFormat() },
-    { id: 'webm', label: 'WebM (VP9 video + Opus)',  ext: 'webm', mime: 'video/webm', kind: 'video', vcodec: 'vp9', acodec: 'opus', make: (mb) => new mb.WebMOutputFormat() },
+    { id: 'mp4',  label: 'MP4 — video that plays everywhere',        ext: 'mp4',  mime: 'video/mp4',  kind: 'video', vcodec: 'avc',  acodec: 'aac',  make: (mb) => new mb.Mp4OutputFormat() },
+    { id: 'webm', label: 'WebM — open video format for the web',     ext: 'webm', mime: 'video/webm', kind: 'video', vcodec: 'vp9', acodec: 'opus', make: (mb) => new mb.WebMOutputFormat() },
+    { id: 'mp3',  label: 'MP3 — audio that plays everywhere',        ext: 'mp3',  mime: 'audio/mpeg', kind: 'audio', codec: 'mp3',     make: (mb) => new mb.Mp3OutputFormat(), needsMp3: true },
+    { id: 'm4a',  label: 'M4A — smaller audio, good quality',        ext: 'm4a',  mime: 'audio/mp4',  kind: 'audio', codec: 'aac',     make: (mb) => new mb.Mp4OutputFormat() },
+    { id: 'wav',  label: 'WAV — uncompressed, for further editing',  ext: 'wav',  mime: 'audio/wav',  kind: 'audio', codec: 'pcm-s16', make: (mb) => new mb.WavOutputFormat() },
+    { id: 'ogg',  label: 'Ogg — open audio format for the web',      ext: 'ogg',  mime: 'audio/ogg',  kind: 'audio', codec: 'opus',    make: (mb) => new mb.OggOutputFormat() },
   ];
+  const FORMAT_GROUPS = { video: 'Video', audio: 'Audio' };
 
   const canEncodeAudio = async (mb, codec) => {
     if (codec === 'pcm-s16') return true; // PCM needs no encoder
@@ -119,7 +124,14 @@
   // the player had then (URL-mode media, or no project at all). Nothing here
   // reads the live page: a project opened during the run cannot lend its
   // media. Both failing is a real error, reported for what it is.
-  const readMediaBlob = async (ctx) => {
+  // One read per run: the codec check before an entire export (#866) and the
+  // export itself share it, so media from a URL is not fetched twice.
+  const blobsRead = new WeakMap();
+  const readMediaBlob = (ctx) => {
+    if (!blobsRead.has(ctx)) blobsRead.set(ctx, readMediaBlobOnce(ctx));
+    return blobsRead.get(ctx);
+  };
+  const readMediaBlobOnce = async (ctx) => {
     const save = window.HyperaudioSave;
     if (ctx.projectId !== null && save && typeof save.mediaFileFor === 'function') {
       try {
@@ -170,7 +182,7 @@
   // sections/rate/dropStruck are the retiming inputs every helper below
   // takes; withProject adds the project metadata the flattened container
   // needs, which costs a transcript parse and is only read when asked for.
-  const captureContext = ({ sections, rate, dropStruck, withProject, clip, frame }) => {
+  const captureContext = ({ sections, rate, dropStruck, withProject, clip, frame, captionStyle }) => {
     const save = window.HyperaudioSave;
     const root = typeof window.currentTranscriptRoot === 'function'
       ? window.currentTranscriptRoot() : document.getElementById('hypertranscript');
@@ -181,6 +193,8 @@
       // a clip's selected words, by their own times (unpadded): { from, to }
       // the first word's start and the last word's end; null for no clip
       clip: clip ? { from: clip.from, to: clip.to } : null,
+      // how burned-in captions are coloured (#729): { accent } or null for the defaults
+      captionStyle: captionStyle ? { accent: captionStyle.accent } : null,
       // portrait/square framing for video (#690): { aspect, fit, position }
       frame: frame ? { aspect: frame.aspect, fit: frame.fit, position: frame.position } : null,
       transcript: root !== null && root !== undefined ? root.cloneNode(true) : null,
@@ -353,11 +367,19 @@
 
   // Cues onto the exported timeline. Times only — a cue whose words were cut
   // away collapses to nothing and is dropped, but a cue that survives keeps
-  // every word it had.
+  // every word it had (a clip's cues are first cut to its selected words, by
+  // clipCues below).
+  // Retimed to whole milliseconds, as the retimed transcript's words are
+  // (#720): a cue ends where the next cue's first word starts, and with the
+  // cue's end left a few microseconds above the word's rounded start that
+  // word fell inside the earlier cue, which then had one word too many and
+  // lost its word times to the syllable spread. The sidecar VTT and SRT
+  // carry the same milliseconds as the transcript, too.
+  const ms = (t) => Math.round(t * 1000) / 1000;
   const retimeCues = (cues, sections, rate) => cues
     .map((c) => ({
-      start: mapTime(c.start, sections) / rate,
-      end: mapTime(c.end, sections) / rate,
+      start: ms(mapTime(c.start, sections) / rate),
+      end: ms(mapTime(c.end, sections) / rate),
       lines: c.lines.slice(),
     }))
     .filter((c) => c.end - c.start > 0.05);
@@ -372,11 +394,72 @@
   const retimedCues = (ctx) => {
     let cues = parseVttCues(ctx.captionsVtt);
     if (cues.length === 0) return null;   // no track, or one with no cues to begin with
-    // a clip keeps the cues that overlap its selected words, not ones that
-    // only reach into the padding either side (#689)
-    if (ctx.clip !== null) cues = cues.filter((c) => c.end > ctx.clip.from + 0.001 && c.start < ctx.clip.to - 0.001);
+    if (ctx.clip !== null) {
+      // a clip keeps the cues that overlap its selected words, not ones that
+      // only reach into the padding either side (#689) ...
+      cues = cues.filter((c) => c.end > ctx.clip.from + 0.001 && c.start < ctx.clip.to - 0.001);
+      // ... and of those, only the selected words (#748)
+      if (ctx.transcript !== null) cues = clipCues(cues, transcriptWords(ctx.transcript), ctx.clip);
+    }
     return retimeCues(cues, ctx.sections, ctx.rate);
   };
+
+  // The transcript's words on their own timeline, struck ones included: what
+  // a cue's words are lined up against.
+  const transcriptWords = (root) => [...root.querySelectorAll('[data-m]')]
+    .filter((s) => !s.classList.contains('speaker'))
+    .map((s) => ({ text: s.textContent.trim(), start: parseInt(s.getAttribute('data-m'), 10) / 1000 }))
+    .filter((w) => w.text !== '' && !isNaN(w.start));
+
+  // A clip's cues cut to its selected words (#748). A selection that starts or
+  // ends inside a cue kept the whole cue, so the clip burned (and its sidecar
+  // files said) words that were not selected, and the read-along highlight,
+  // with more cue words than transcript words to light, spread over them to
+  // the end of the clip. The test is the one the clip's transcript applies
+  // to its words, by their start, on the original timeline, before retiming.
+  // Nothing else is cut: a struck word inside the selection stays in its cue,
+  // as in every export since #634.
+  //  - a cue whose words line up with the transcript's (the normal case, and
+  //    the same count cuesToChunks goes by) loses the words outside the
+  //    selection, line by line, and a line left empty goes with them;
+  //  - a dual-speaker cue ('-' opening each line) left with one line is a
+  //    plain caption again, and keeps its '-' on a line cut from the front;
+  //  - a cue cut at an end is timed to the selection at that end, so it does
+  //    not outlive the clip, and keeps its own time at an end left whole;
+  //  - a cue whose words do not line up (an edited cue) stays whole: there is
+  //    no word timing to cut by;
+  //  - a cue left with no words goes.
+  const clipCues = (cues, words, clip) => cues.map((cue) => {
+    const lines = cue.lines.map((line) => line.split(/\s+/).filter((t) => t !== ''));
+    const count = lines.reduce((n, line) => n + line.length, 0);
+    const inCue = words.filter((w) => w.start >= cue.start - 0.001 && w.start < ms(cue.end));
+    if (count === 0 || inCue.length !== count) return cue;
+    const selected = (i) => inCue[i].start >= clip.from - 0.001 && inCue[i].start < clip.to;
+    let at = 0;
+    let first = null;
+    let last = null;
+    const kept = lines.map((line) => line.filter(() => {
+      const i = at;
+      at += 1;
+      if (!selected(i)) return false;
+      if (first === null) first = i;
+      last = i;
+      return true;
+    })).filter((line) => line.length > 0);
+    if (kept.length === 0) return null;
+    const dual = lines.length > 1 && cue.lines.every((line) => line.startsWith('-'));
+    const text = kept.map((line) => {
+      const out = line.slice();
+      if (dual && kept.length === 1) out[0] = out[0].replace(/^-/, '');
+      else if (dual && !out[0].startsWith('-')) out[0] = '-' + out[0];
+      return out.join(' ');
+    });
+    return {
+      start: first === 0 ? cue.start : Math.max(cue.start, clip.from),
+      end: last === count - 1 ? cue.end : Math.min(cue.end, clip.to),
+      lines: text,
+    };
+  }).filter((c) => c !== null);
 
   // Re-timed WebVTT + SRT captions for the exported (edited) media. Generated
   // off a DETACHED copy of the re-timed transcript via the shared caption.js, so
@@ -420,8 +503,8 @@
     if (inner === null) return null;
     let html = hyperaudioTemplate
       .replace('{hypertranscript}', () => inner)
-      .replace('{sourcemedia}', () => mediaSrc)
-      .replace('{sourcevtt}', () => (trackSrc || ''));
+      .replace('{sourcemedia}', () => escapeAttr(mediaSrc))
+      .replace('{sourcevtt}', () => escapeAttr(trackSrc || ''));
     if (!trackSrc) html = html.replace(/<track[^>]*>/i, '');
     return fillExportIdentity(html, inner, ctx.title);
   };
@@ -463,7 +546,9 @@
     lines.forEach((line) => line.forEach((text) => flat.push({ text })));
     if (flat.length === 0) return null;
 
-    const inCue = words.filter((w) => w.start >= cue.start - 0.001 && w.start < cue.end);
+    // compared at the words' own precision, milliseconds (#720)
+    const end = ms(cue.end);
+    const inCue = words.filter((w) => w.start >= cue.start - 0.001 && w.start < end);
     if (inCue.length === flat.length) {
       flat.forEach((word, i) => { word.start = inCue[i].start; });
     } else {
@@ -532,7 +617,9 @@
     centreX: w / 2,
   });
 
-  const drawCaptionOverlay = (ctx, t, chunks, w, h) => {
+  const drawCaptionOverlay = (ctx, t, chunks, w, h, style) => {
+    const accent = style && typeof style.accent === 'string' && /^#[0-9a-f]{6}$/i.test(style.accent)
+      ? style.accent : CAPTION_ACTIVE;
     const startOf = (c) => (Array.isArray(c) ? c[0].start : c.start);
     let active = null;
     for (const c of chunks) {
@@ -597,7 +684,7 @@
         // crisp fill with the shadow disabled so interiors stay clean
         ctx.shadowColor = 'transparent';
         ctx.shadowBlur = 0;
-        ctx.fillStyle = word === activeWord ? CAPTION_ACTIVE
+        ctx.fillStyle = word === activeWord ? accent
           : (seen.has(word) ? CAPTION_READ : CAPTION_UNREAD);
         ctx.fillText(text, x, y);
         x += ctx.measureText(text).width;
@@ -614,12 +701,135 @@
   const audioBitrate = (mb) => (mb.QUALITY_MEDIUM !== undefined ? mb.QUALITY_MEDIUM : 128e3);
   const videoBitrate = (mb) => (mb.QUALITY_MEDIUM !== undefined ? mb.QUALITY_MEDIUM : 2.5e6);
 
+  /* --------------------------------------------------------------------------
+   * The H.264 encoder, checked once (#721). On macOS 27.0 WebKit's GPU
+   * process is denied a VideoToolbox property, VideoToolbox falls back to
+   * its software encoder, which buffers up to 16 frames against WebCodecs'
+   * queue of 4, and an encoder in Main or High profile in the default
+   * (quality) latency mode takes a few frames and never emits a packet: the
+   * export sits on its status line for ever. Baseline has no reordering and
+   * is not affected. Fixed in WebKit (bug 324827), not shipped at the time
+   * of writing. The page cannot tell the OS or chip reliably, so it asks the
+   * encoder itself, once per page load: High profile, default latency, eight
+   * frames at 640×360 (the stall does not depend on size), and a packet
+   * within a second and a half means all is well. Nothing changes where the
+   * default works, and the workaround retires itself once Apple ships the
+   * fix. 'unknown' (no WebCodecs, H.264 not supported, an error) also leaves
+   * the export as it was.
+   * ------------------------------------------------------------------------ */
+  const H264_PROBE_CONFIG = { codec: 'avc1.64001f', width: 640, height: 360, bitrate: 1e6, avc: { format: 'avc' } };
+  const H264_PROBE_MS = 1500;
+  const probeH264Encoder = async () => {
+    if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return 'unknown';
+    try {
+      const support = await VideoEncoder.isConfigSupported(H264_PROBE_CONFIG);
+      if (!support || !support.supported) return 'unknown';
+    } catch (e) {
+      return 'unknown';
+    }
+    return new Promise((resolve) => {
+      let encoder = null;
+      let packets = 0;
+      let settled = false;
+      const done = (answer) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try { if (encoder !== null && encoder.state !== 'closed') encoder.close(); } catch (e) { /* gone already */ }
+        resolve(answer);
+      };
+      const timer = setTimeout(() => done('stalled'), H264_PROBE_MS);
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = H264_PROBE_CONFIG.width;
+        canvas.height = H264_PROBE_CONFIG.height;
+        const c = canvas.getContext('2d');
+        encoder = new VideoEncoder({
+          output: () => { packets += 1; done('ok'); },
+          error: () => done('unknown'),
+        });
+        encoder.configure(H264_PROBE_CONFIG);
+        (async () => {
+          for (let i = 0; i < 8 && !settled; i += 1) {
+            c.fillStyle = `hsl(${i * 40}, 70%, 40%)`;
+            c.fillRect(0, 0, canvas.width, canvas.height);
+            const frame = new VideoFrame(canvas, { timestamp: i * 40000, duration: 40000 });
+            encoder.encode(frame, { keyFrame: i === 0 });
+            frame.close();
+            if (encoder.encodeQueueSize >= 4) {
+              await new Promise((r) => encoder.addEventListener('dequeue', r, { once: true }));
+            }
+          }
+          if (!settled) await encoder.flush();
+          // a flush that resolves with nothing emitted is a stall too
+          done(packets > 0 ? 'ok' : 'stalled');
+        })().catch(() => done('unknown'));
+      } catch (e) {
+        done('unknown');
+      }
+    });
+  };
+  let h264Verdict = null; // Promise<'ok' | 'stalled' | 'unknown'>, once per page
+  const h264Check = () => {
+    if (h264Verdict === null) h264Verdict = probeH264Encoder();
+    return h264Verdict;
+  };
+  // Baseline profile, in place of whatever profile mediabunny chose, for an
+  // encoder that stalls on the others. mediabunny calls this with the
+  // config it is about to use and takes it as changed here.
+  const toBaselineProfile = (config) => {
+    if (config && typeof config.codec === 'string') {
+      config.codec = config.codec.replace(/^avc1\.[0-9a-fA-F]{2}/, 'avc1.42');
+    }
+  };
+  // The video encoding options for an output, with the fallback applied
+  // when the check calls for it (H.264 outputs only).
+  const videoEncodingOptions = async (mb, fmt) => {
+    const options = { codec: fmt.vcodec, bitrate: videoBitrate(mb) };
+    if (fmt.vcodec === 'avc' && (await h264Check()) === 'stalled') options.onEncoderConfig = toBaselineProfile;
+    return options;
+  };
+
+  // Whether an entire export has to go through the edited pipeline (#866).
+  // A straight copy keeps any codec the container can hold, and MP4 and M4A
+  // hold VP9, Vorbis, Opus and MP3, which macOS cannot play from them. So MP4
+  // copies only H.264 video with AAC audio, and M4A only AAC. Anything else is
+  // re-encoded, as an edited export is, with the lift for low-rate mono audio
+  // (#579) and the AAC priming (#722). WAV always decodes every sample, and
+  // the straight copy failed on some WebM files where the edited pipeline
+  // works, so it always goes that way too. A track the browser cannot decode
+  // keeps the straight copy, which is what an export did before.
+  const PROMISED_CODECS = { mp4: { video: ['avc'], audio: ['aac'] }, m4a: { audio: ['aac'] } };
+  const entireNeedsConversion = async (mb, fmt, ctx) => {
+    if (fmt.id === 'wav') return true;
+    const promised = PROMISED_CODECS[fmt.id];
+    if (promised === undefined) return false;
+    const input = await makeInput(mb, ctx);
+    const tracks = [];
+    if (fmt.kind === 'video') tracks.push([await input.getPrimaryVideoTrack(), promised.video]);
+    tracks.push([await input.getPrimaryAudioTrack(), promised.audio]);
+    let convert = false;
+    for (const [track, codecs] of tracks) {
+      if (!track) continue;
+      let codec = null;
+      try { codec = await track.getCodec(); } catch (_) { /* unknown: not a match */ }
+      if (codecs.includes(codec)) continue;
+      if (!(await track.canDecode())) return false;
+      convert = true;
+    }
+    return convert;
+  };
+  const CONVERTING_TO = { mp4: ' (converting to H.264 and AAC)', m4a: ' (converting to AAC)' };
+
   // Entire media: one straight conversion.
   const exportEntire = async (mb, fmt, ctx, onProgress) => {
     const input = await makeInput(mb, ctx);
     const output = new mb.Output({ format: fmt.make(mb), target: new mb.BufferTarget() });
     const options = { input, output };
     if (fmt.kind === 'audio') options.video = { discard: true };
+    // a source the container cannot carry is re-encoded on the way: the
+    // same encoder, the same fallback (#721)
+    else if (fmt.vcodec === 'avc' && (await h264Check()) === 'stalled') options.video = { onEncoderConfig: toBaselineProfile };
     const conversion = await mb.Conversion.init(options);
     conversion.onProgress = (p) => onProgress(p);
     try {
@@ -704,6 +914,21 @@
     }
   };
 
+  /* --------------------------------------------------------------------------
+   * AAC priming (#722, #867). An AAC encoder's first packet decodes to a run
+   * of silence before the audio proper, and WebCodecs does not say how long
+   * it is. Written at time 0, that silence is the start of the track, and the
+   * audio played behind the picture. mediabunny (1.63 and later) measures the
+   * run in the browser, starts the track that much before zero, which it
+   * writes as an edit list, and adds the roll groups Apple's players need so
+   * that they don't strip it a second time. The editor used to do all three
+   * itself, and with mediabunny doing them too the audio was shifted twice.
+   * ------------------------------------------------------------------------ */
+  const makeAudioSource = async (mb, codec) =>
+    new mb.AudioBufferSource({ codec, bitrate: audioBitrate(mb) });
+
+  const finishedFile = (output, fmt) => new Blob([output.target.buffer], { type: fmt.mime });
+
   // Edited media, audio-only: decode each kept section, trim the edge buffers,
   // append. AudioBufferSource plays appended buffers back-to-back from 0, so
   // the sections concatenate without any timestamp bookkeeping.
@@ -715,7 +940,7 @@
 
     const sink = new mb.AudioBufferSink(track);
     const output = new mb.Output({ format: fmt.make(mb), target: new mb.BufferTarget() });
-    const source = new mb.AudioBufferSource({ codec: fmt.codec, bitrate: audioBitrate(mb) });
+    const source = await makeAudioSource(mb, fmt.codec);
     output.addAudioTrack(source);
     await output.start();
 
@@ -726,7 +951,11 @@
       // the stretcher's emit — so the lift (#579) cannot be missed by a call
       // site. Deliberately AFTER the stretcher: SoundTouch keeps working on
       // the smaller source-rate buffers rather than three times the samples.
-      const addAudio = async (b) => { await source.add(await liftForEncoder(b)); };
+      // WAV has no encoder to lift for, so it keeps the source's rate, and
+      // a whole-file WAV export, which comes this way too (#866), is the
+      // source's audio unchanged.
+      const lift = fmt.codec === 'pcm-s16' ? async (x) => x : liftForEncoder;
+      const addAudio = async (b) => { await source.add(await lift(b)); };
       const stretcher = rate !== 1 ? await startStreamStretcher(rate, addAudio) : null;
       for (const sec of sections) {
         for await (const wrapped of sink.buffers(sec.start, sec.end)) {
@@ -750,7 +979,7 @@
       try { await output.cancel(); } catch (_) { /* already torn down */ }
       throw err;
     }
-    return new Blob([output.target.buffer], { type: fmt.mime });
+    return finishedFile(output, fmt);
   };
 
   // Edited media with video: decode frames per kept section and re-timestamp
@@ -761,6 +990,8 @@
   // (or top and bottom) with `position` 0..1 choosing what is kept; 'fit'
   // shows the whole picture over a blurred, darkened copy of itself.
   const FRAME_SIZES = { portrait: { w: 1080, h: 1920 }, square: { w: 1080, h: 1080 } };
+  const FRAME_SUFFIX = { portrait: '-9x16', square: '-1x1' };
+  const frameSuffix = (frame) => (frame && FRAME_SUFFIX[frame.aspect]) || '';
   const outputSize = (frame, srcW, srcH) =>
     (frame && FRAME_SIZES[frame.aspect]) || { w: srcW, h: srcH };
 
@@ -780,7 +1011,19 @@
     return [(W - dw) / 2, (H - dh) / 2, dw, dh];
   };
 
+  // Where the WHOLE srcW x srcH frame must be drawn so that the region
+  // coverRegion() selects lands exactly on a W x H canvas: [dx, dy, dw, dh].
+  // The canvas edge then does the cropping. WebKit ignores a SOURCE rectangle
+  // when the source is a VideoFrame (#711), and honours a destination one.
+  const coverPlacement = (srcW, srcH, W, H, position) => {
+    const [sx, sy, sw, sh] = coverRegion(srcW, srcH, W, H, position);
+    const kx = W / sw;
+    const ky = H / sh;
+    return [-sx * kx, -sy * ky, srcW * kx, srcH * ky];
+  };
+
   // Draws one decoded sample into the output canvas as the frame settings say.
+  // Never with a source rectangle — see coverPlacement.
   // The blur behind a fitted picture is the frame drawn tiny and scaled back
   // up — cheap per frame, and independent of canvas filter support.
   const makeFrameDrawer = (frame, srcW, srcH, W, H) => {
@@ -788,23 +1031,23 @@
       return (sample, c) => sample.draw(c, 0, 0, W, H);
     }
     if (frame.fit !== 'fit') {
-      const [sx, sy, sw, sh] = coverRegion(srcW, srcH, W, H, frame.position);
-      return (sample, c) => sample.draw(c, sx, sy, sw, sh, 0, 0, W, H);
+      const [dx, dy, dw, dh] = coverPlacement(srcW, srcH, W, H, frame.position);
+      return (sample, c) => sample.draw(c, dx, dy, dw, dh);
     }
     const bg = document.createElement('canvas');
     bg.width = Math.max(8, Math.round(W / 24));
     bg.height = Math.max(8, Math.round(H / 24));
     const bgCtx = bg.getContext('2d');
-    const [bx, by, bw, bh] = coverRegion(srcW, srcH, bg.width, bg.height, 0.5);
+    const [bx, by, bw, bh] = coverPlacement(srcW, srcH, bg.width, bg.height, 0.5);
     const [dx, dy, dw, dh] = containRegion(srcW, srcH, W, H);
     return (sample, c) => {
-      sample.draw(bgCtx, bx, by, bw, bh, 0, 0, bg.width, bg.height);
+      sample.draw(bgCtx, bx, by, bw, bh);
       c.imageSmoothingEnabled = true;
       c.imageSmoothingQuality = 'high';
       c.drawImage(bg, 0, 0, W, H);
       c.fillStyle = 'rgba(0,0,0,0.45)';
       c.fillRect(0, 0, W, H);
-      sample.draw(c, 0, 0, srcW, srcH, dx, dy, dw, dh);
+      sample.draw(c, dx, dy, dw, dh);
     };
   };
 
@@ -822,7 +1065,10 @@
     // sources make VP9 profile-0 encoding fail) and gives explicit control of
     // the output timestamps for the edited timeline.
     const vSink = new mb.VideoSampleSink(vTrack);
-    const probe = await vSink.getSample(sections[0].start);
+    let probe = await vSink.getSample(sections[0].start);
+    // a source whose first frame starts just after 0, as a WebM's often does,
+    // has no frame at 0, and the size fell back to 640×360 (#866)
+    if (probe === null) probe = await vSink.getSample(await vTrack.getFirstTimestamp());
     const srcW = (probe && (probe.displayWidth || probe.codedWidth)) || 640;
     const srcH = (probe && (probe.displayHeight || probe.codedHeight)) || 360;
     if (probe) probe.close();
@@ -833,12 +1079,21 @@
     const ctx2d = canvas.getContext('2d');
     const drawFrame = makeFrameDrawer(ctx.frame, srcW, srcH, width, height);
 
-    const vSource = new mb.CanvasSource(canvas, { codec: fmt.vcodec, bitrate: videoBitrate(mb) });
+    const vSource = new mb.CanvasSource(canvas, await videoEncodingOptions(mb, fmt));
     output.addVideoTrack(vSource);
+    // Burned-in captions are drawn once per decoded source frame. A screen
+    // recording, a slideshow or a still with narration writes a frame only
+    // when the picture changes, so one frame can last seconds, and every cue
+    // change inside it was never drawn: the captions froze and jumped where
+    // the picture was static (#769). A frame that outlasts a tick is kept and
+    // emitted again with the caption redrawn at each tick. Ordinary video,
+    // and any export without captions, writes the same frames as before.
+    const CAPTION_TICK = 1 / 15;   // keeps the word highlight moving
+    let picture = null;            // a long frame's picture, before its caption
     let aSource = null;
     let aSink = null;
     if (aTrack) {
-      aSource = new mb.AudioBufferSource({ codec: fmt.acodec, bitrate: audioBitrate(mb) });
+      aSource = await makeAudioSource(mb, fmt.acodec);
       output.addAudioTrack(aSource);
       aSink = new mb.AudioBufferSink(aTrack);
     }
@@ -866,8 +1121,33 @@
             drawFrame(sample, ctx2d);
             sample.close();
             closed = true;
-            if (captions) drawCaptionOverlay(ctx2d, t, captions, width, height);
-            await vSource.add(t, frameDur);
+            // where the frame's picture really ends on the edited timeline: a
+            // frame that began before the section was clamped to its start but
+            // keeps its whole length in frameDur, and one that runs past the
+            // section's end is cut there
+            const srcEnd = Math.min(sample.timestamp + (sample.duration || 1 / 30), sec.end);
+            const frameEnd = (offset + srcEnd - sec.start) / rate;
+            // two ticks: a source at 10 fps or faster is never ticked, however
+            // its timescale rounds a frame's length
+            if (captions && frameEnd - t > CAPTION_TICK * 2) {
+              if (picture === null) {
+                picture = document.createElement('canvas');
+                picture.width = width;
+                picture.height = height;
+              }
+              picture.getContext('2d').drawImage(canvas, 0, 0);
+              for (let at = t; at < frameEnd - 0.0005;) {
+                const dur = Math.min(CAPTION_TICK, frameEnd - at);
+                ctx2d.drawImage(picture, 0, 0);
+                drawCaptionOverlay(ctx2d, at, captions, width, height, ctx.captionStyle);
+                await vSource.add(at, dur);
+                prevT = at;
+                at += dur;
+              }
+            } else {
+              if (captions) drawCaptionOverlay(ctx2d, t, captions, width, height, ctx.captionStyle);
+              await vSource.add(t, frameDur);
+            }
             done += frameDur * rate;
             onProgress(Math.min(0.99, done / total));
           } finally {
@@ -905,7 +1185,7 @@
       try { await output.cancel(); } catch (_) { /* already torn down */ }
       throw err;
     }
-    return new Blob([output.target.buffer], { type: fmt.mime });
+    return finishedFile(output, fmt);
   };
 
   // ---------------------------------------------------------------------------
@@ -1002,7 +1282,10 @@
       .replace(/^[._-]+/, '')                      // no hidden files, no leading noise
       .replace(/[._-]+$/, '')
       .trim();
-    return cleaned !== '' ? cleaned : (fallback || 'hyperaudio-export');
+    // an explicit '' fallback means "tell me there was nothing": the callers
+    // that name downloads from the project title check for it, and then keep
+    // the name their markup gives; it used to be taken for "no fallback"
+    return cleaned !== '' ? cleaned : (fallback === undefined ? 'hyperaudio-export' : fallback);
   };
   window.safeExportName = safeExportName;
 
@@ -1071,6 +1354,12 @@
   const destRow = document.getElementById('export-dest-row');
   const destRecents = document.getElementById('export-dest-recents');
   const destDownload = document.getElementById('export-dest-download');
+  const destNote = document.getElementById('export-dest-note');
+  // each destination in its own words (#731): what you get, and what happens to the editor
+  const DEST_NOTES = {
+    file: 'Saves the exported media to your computer. Nothing changes in the editor.',
+    project: 'Creates a new project from the exported media, with its transcript, in Recents. The project you have open stays open.',
+  };
   const openProjectBtn = document.getElementById('export-open-project');
   // Add to Recents (#693): offered when the project library can take a new
   // project, and there is a transcript to make one of
@@ -1084,6 +1373,12 @@
   const projectRow = document.getElementById('export-project-row');
   const projectCheck = document.getElementById('export-project');
   const burnRow = document.getElementById('export-burn-row');
+  // the highlight colour of burned-in captions (#729), offered while burning is on
+  const captionColourRow = document.getElementById('export-caption-colour-row');
+  const captionColourInput = document.getElementById('export-caption-colour');
+  const captionStyle = () => ({
+    accent: captionColourInput !== null && /^#[0-9a-f]{6}$/i.test(captionColourInput.value) ? captionColourInput.value : CAPTION_ACTIVE,
+  });
   const burnCheck = document.getElementById('export-burn');
   const progressBar = document.getElementById('export-progress');
   const statusEl = document.getElementById('export-status');
@@ -1128,9 +1423,14 @@
     return keptDuration(edited ? editedSections(dur) : [{ start: 0, end: dur }]);
   };
 
+  // m:ss under an hour, h:mm:ss from an hour on (#737), as the play bar, the
+  // paragraph timecodes and Recents show it
   const fmtLen = (s) => {
     s = Math.max(0, Math.round(s));
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const ss = String(s % 60).padStart(2, '0');
+    return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
   };
   // The target length is entered as SEPARATE minutes/seconds boxes (#441):
   // the old single m:ss text field read a bare "15" as 15 seconds, so a
@@ -1253,6 +1553,15 @@
     if (vttRow !== null) vttRow.style.display = show;
     if (srtRow !== null) srtRow.style.display = show;
     updateVttNote();
+    // the new project says what it holds (#878): with Entire media nothing
+    // is cut, so it keeps every struck word
+    const projectNote = document.getElementById('export-project-note');
+    if (projectNote !== null) {
+      const cut = sourceEdited.checked || (sourceClip !== null && sourceClip.checked);
+      projectNote.textContent = cut
+        ? 'edits applied, struck words removed, safe to share'
+        : 'nothing cut, struck words kept';
+    }
     // the flattened project (#455) needs a transcript to flatten, and the
     // container writer to be loaded
     if (projectRow !== null) {
@@ -1333,9 +1642,10 @@
     if (recents) {
       if (extrasBox !== null) extrasBox.style.display = 'none';
       if (zipRow !== null) zipRow.style.display = 'none';
-      if (nameNote !== null) nameNote.textContent = 'The new project is named this. It appears in Recents; the project you have open stays open.';
+      if (nameNote !== null) nameNote.textContent = 'The new project is named this.';
     }
-    startBtn.textContent = finished ? 'DONE' : (recents ? 'ADD TO RECENTS' : 'EXPORT');
+    if (destNote !== null) destNote.textContent = recents ? DEST_NOTES.project : DEST_NOTES.file;
+    startBtn.textContent = finished ? 'DONE' : (recents ? 'SAVE AS PROJECT' : 'EXPORT');
   };
 
   // A finished run leaves a finished dialog (#693): the button becomes Done,
@@ -1359,6 +1669,7 @@
     const fmt = FORMATS.find((f) => f.id === formatSelect.value);
     const show = fmt && fmt.kind === 'video' && hasTranscript();
     burnRow.style.display = show ? 'flex' : 'none';
+    if (captionColourRow !== null) captionColourRow.style.display = show && burnCheck.checked ? 'flex' : 'none';
   };
 
   // Portrait and square (#690): offered for video formats
@@ -1403,7 +1714,22 @@
       previewVideo.playsInline = true;
       previewVideo.dataset.src = src;
       previewReady = false;
-      previewVideo.addEventListener('seeked', () => { previewReady = true; drawFramePreview(); });
+      // Ready once the sought frame can be DRAWN (#726): 'seeked' can arrive
+      // with the size known but the frame not yet decoded, and drawImage
+      // then copies black, which stayed until the next change redrew. So
+      // the draw waits for HAVE_CURRENT_DATA, and where the browser reports
+      // presented frames it draws once more when this one is.
+      const ready = () => {
+        previewReady = true;
+        drawFramePreview();
+        if (typeof previewVideo.requestVideoFrameCallback === 'function') {
+          previewVideo.requestVideoFrameCallback(() => drawFramePreview());
+        }
+      };
+      previewVideo.addEventListener('seeked', () => {
+        if (previewVideo.readyState >= 2) ready();
+        else previewVideo.addEventListener('loadeddata', ready, { once: true });
+      });
       previewVideo.addEventListener('loadedmetadata', () => {
         previewVideo.currentTime = Math.min(at, Math.max(0, previewVideo.duration - 0.05));
       });
@@ -1463,6 +1789,7 @@
     try {
       window.localStorage.setItem(EXPORT_OPTS_KEY, JSON.stringify({
         burn: burnCheck.checked,
+        captionColour: captionStyle().accent,
         aspect: aspectSelect !== null ? aspectSelect.value : 'original',
         fit: fitFit !== null && fitFit.checked ? 'fit' : 'crop',
         position: positionInput !== null ? Number(positionInput.value) : 50,
@@ -1488,7 +1815,7 @@
     if (sourceNote === null) return;
     sourceNote.style.display = edits ? '' : 'none';
     sourceNote.textContent = edits
-      ? 'Entire media exports your file as it is — nothing is cut, and anything struck out is still in it, and in the transcript and captions. Edited media applies the cuts and re-renders the file.'
+      ? 'Entire media exports your file as it is: nothing is cut, and anything struck out is still in it and in the transcript. Captions leave out struck words, unless they were edited or imported. Edited media applies the cuts and re-renders the file.'
       : '';
   };
 
@@ -1500,7 +1827,11 @@
     const base = exportBaseName();
     if (!clipChosen()) return base;
     const s = Math.round(clipRange.from);   // the first word's own start
-    return `${base}-${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`;
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const ss = String(s % 60).padStart(2, '0');
+    // "talk-0m42s", or "talk-1h15m20s" from an hour on (#737)
+    return h > 0 ? `${base}-${h}h${String(m).padStart(2, '0')}m${ss}s` : `${base}-${m}m${ss}s`;
   };
   const applyDefaultName = (force) => {
     if (nameInput === null) return;
@@ -1521,7 +1852,15 @@
     sourceEdited.disabled = !edits;
     if (editedLabel !== null) editedLabel.classList.toggle('export-source-off', !edits);
     setSourceNote(edits);
-    if (edits) {
+    // media the browser never loaded (#740): no length to trade against, so
+    // nothing to export, and no "saves NaNs" from Infinity minus Infinity
+    const unplayable = !Number.isFinite(duration);
+    if (unplayable) {
+      editSummary.textContent = '(media length unknown)';
+      sourceEdited.disabled = true;
+      sourceEntire.checked = true;
+      startBtn.classList.add('btn-disabled');
+    } else if (edits) {
       const saved = duration - keptDuration(sections);
       editSummary.textContent = `(${sections.length - 1} cut${sections.length - 1 === 1 ? '' : 's'}, saves ${saved.toFixed(1)}s)`;
       sourceEdited.checked = true;
@@ -1543,12 +1882,30 @@
     if (clipRow !== null) clipRow.style.display = clipRange !== null ? 'flex' : 'none';
     if (clipRange !== null && sourceClip !== null) {
       const len = keptDuration(clipSections(duration, clipRange));
+      // a selection whose every word is struck out has nothing to export:
+      // shown as such, and not chosen (#732), rather than offered at 0:00
+      const selectedWords = window.TranscriptSelection ? window.TranscriptSelection.words() : [];
+      const allStruck = len < 0.05 || (selectedWords.length > 0
+        && selectedWords.every((w) => (w.style.textDecoration || '').includes('line-through')));
       // the selected words' own times (the padding is ours, not theirs), and
       // the length that will be exported
-      if (clipSummary !== null) clipSummary.textContent = `(${fmtLen(clipRange.from)}–${fmtLen(clipRange.to)}, ${fmtLen(len)})`;
-      sourceClip.checked = true;
+      if (clipSummary !== null) {
+        clipSummary.textContent = allStruck ? '(all struck out)'
+          : `(${fmtLen(clipRange.from)}–${fmtLen(clipRange.to)}, ${fmtLen(len)})`;
+      }
+      sourceClip.disabled = allStruck;
+      if (clipRow !== null) clipRow.classList.toggle('export-source-off', allStruck);
+      // a single word is offered but not chosen (#776): a double-click
+      // selects one as often as a choice does, and Entire or Edited, set
+      // above, stays the default
+      const slight = window.TranscriptSelection && typeof window.TranscriptSelection.slight === 'function'
+        && window.TranscriptSelection.slight();
+      sourceClip.checked = !allStruck && !slight;
+      if (allStruck && sourceEntire !== null) sourceEntire.checked = true;
     } else if (sourceClip !== null) {
       sourceClip.checked = false;
+      sourceClip.disabled = false;
+      if (clipRow !== null) clipRow.classList.remove('export-source-off');
     }
 
     // default the export name to the project/media base name
@@ -1557,6 +1914,9 @@
     // restore the user's last export-option choices (default: all off)
     const opts = loadExportOpts();
     burnCheck.checked = opts.burn === true;
+    if (captionColourInput !== null) {
+      captionColourInput.value = /^#[0-9a-f]{6}$/i.test(opts.captionColour) ? opts.captionColour : CAPTION_ACTIVE;
+    }
     if (aspectSelect !== null) aspectSelect.value = FRAME_SIZES[opts.aspect] ? opts.aspect : 'original';
     if (fitFit !== null && fitCrop !== null) {
       fitFit.checked = opts.fit === 'fit';
@@ -1589,6 +1949,8 @@
     try {
       const mb = await loadMediabunny();
       const withVideo = sourceHasVideo();
+      // grouped Video / Audio (#728); a group with nothing in it is not shown
+      const groups = {};
       const options = [];
       for (const fmt of FORMATS) {
         if (fmt.kind === 'video' && !withVideo) continue;
@@ -1602,15 +1964,21 @@
           const option = document.createElement('option');
           option.value = fmt.id;
           option.textContent = fmt.label;
-          options.push(option);
+          if (groups[fmt.kind] === undefined) {
+            groups[fmt.kind] = document.createElement('optgroup');
+            groups[fmt.kind].label = FORMAT_GROUPS[fmt.kind];
+            options.push(groups[fmt.kind]);
+          }
+          groups[fmt.kind].appendChild(option);
         }
       }
       // append atomically so the list is never seen half-populated
       options.forEach((o) => formatSelect.appendChild(o));
-      // default to a video format when the source has video
-      if (withVideo && formatSelect.querySelector('option[value="mp4"]') !== null) {
-        formatSelect.value = 'mp4';
-      }
+      // the first format listed is the one to start on: a video format when
+      // the source has video (MP4, or WebM where the browser cannot encode
+      // H.264/AAC, #706 — WAV would drop the picture), else the first audio one
+      const first = formatSelect.querySelector('option');
+      if (first !== null) formatSelect.value = first.value;
       updateBurnVisibility();
       setStatus('');
     } catch (e) {
@@ -1618,6 +1986,45 @@
       setStatus('Could not load the export library — check your connection and try again.');
       startBtn.classList.add('btn-disabled');
     }
+    if (unplayable) {
+      setStatus('The media has not loaded in this browser, so there is nothing to export.');
+      startBtn.classList.add('btn-disabled');
+    }
+  };
+
+  // Before an export that cuts struck words (#876): captions that follow the
+  // transcript leave struck words out already, but edited or imported ones
+  // keep their own text. With such captions and a struck word in the
+  // transcript, offer to regenerate them. Resolves false on Cancel.
+  const captionsReadyForCut = async () => {
+    const follow = typeof window.hyperaudioCaptionsFollowTranscript === 'function'
+      ? window.hyperaudioCaptionsFollowTranscript() : true;
+    if (follow) return true;
+    const root = typeof window.currentTranscriptRoot === 'function'
+      ? window.currentTranscriptRoot() : document.getElementById('hypertranscript');
+    if (root === null || root.querySelector('[data-m][style*="line-through"]') === null) return true;
+    const save = window.HyperaudioSave;
+    if (!save || typeof save.dialog !== 'function') return true;
+    const choice = await save.dialog(
+      'These captions were edited or imported, so words struck out since then may still be in them. '
+      + 'They’ll be cut from the sound but may still appear in the captions.\n\n'
+      + 'Regenerating builds the captions again from the transcript, without struck words, '
+      + 'and replaces any changes made in the Captions view.',
+      {
+        title: 'Struck words may still be in the captions',
+        warning: true,
+        // Regenerate is the default: the dialog focuses its middle button,
+        // so Regenerate takes that place and Enter chooses it
+        extraLabel: 'Regenerate and export',
+        confirmLabel: 'Export as they are',
+        cancelLabel: 'Cancel',
+      },
+    );
+    if (choice === false) return false;
+    if (choice === 'extra' && typeof window.hyperaudioRegenerateCaptions === 'function') {
+      window.hyperaudioRegenerateCaptions();
+    }
+    return true;
   };
 
   const runExport = async () => {
@@ -1665,8 +2072,20 @@
       startBtn.classList.remove('btn-disabled');
       return;
     }
+    // Edited or imported captions keep their own text, so a word struck since
+    // they were made is cut from the sound but stays in them (#876). Ask
+    // before an export that cuts struck words and carries captions.
+    if ((edited || clip !== null) && (burn || wantRetime || wantVtt || wantSrt || wantProject)
+        && !(await captionsReadyForCut())) {
+      setStatus('');
+      setProgress(null);
+      exporting = false;
+      startBtn.classList.remove('btn-disabled');
+      return;
+    }
     const ctx = Object.freeze(captureContext({
       sections, rate, dropStruck: edited || clip !== null, withProject: wantProject || recents, clip, frame,
+      captionStyle: burn ? captionStyle() : null,
     }));
 
     try {
@@ -1679,19 +2098,26 @@
       let blob;
       // a new aspect ratio redraws every frame, as burning captions does
       const straightCopy = !edited && clip === null && rate === 1 && !burn && frame === null;
-      if (straightCopy) {
+      const convert = straightCopy && (await entireNeedsConversion(mb, fmt, ctx));
+      if (straightCopy && !convert) {
         setStatus('Exporting entire media…');
         blob = await exportEntire(mb, fmt, ctx, setProgress);
       } else {
         const captions = burn ? buildCaptionChunks(ctx) : null;
-        setStatus(burn ? 'Exporting with captions…'
-          : (rate !== 1 ? `Exporting at ${rateLabel}× — pitch preserved…`
-            : (clip !== null ? 'Exporting clip…' : 'Exporting edited media…')));
+        // the status says when the compatible encoder is in use (#721)
+        const compat = fmt.kind === 'video' && fmt.vcodec === 'avc' && (await h264Check()) === 'stalled'
+          ? ' (compatible video encoder)' : '';
+        setStatus((convert ? `Exporting entire media${CONVERTING_TO[fmt.id] || ''}` : burn ? 'Exporting with captions'
+          : (rate !== 1 ? `Exporting at ${rateLabel}× — pitch preserved`
+            : (clip !== null ? 'Exporting clip' : 'Exporting edited media'))) + compat + '…');
         blob = fmt.kind === 'video'
           ? await exportEditedVideo(mb, fmt, ctx, setProgress, captions)
           : await exportEditedAudio(mb, fmt, ctx, setProgress);
       }
-      const mediaName = `${baseName}.${fmt.ext}`;
+      // a portrait or square export is named for it (#727), so the files of
+      // one project exported for several platforms sit side by side; the
+      // original keeps the bare name, which existing links point at
+      const mediaName = `${baseName}${frameSuffix(ctx.frame)}.${fmt.ext}`;
 
       // 1b. Add to Recents (#693): the render becomes a project of its own,
       // written into the library without opening it; nothing is downloaded
@@ -1847,7 +2273,13 @@
     }
   };
 
-  modalToggle.addEventListener('change', () => { if (modalToggle.checked) populateModal(); });
+  modalToggle.addEventListener('change', () => {
+    // the selection the dialog is opened on, shown as selected while it is
+    // open (the native one collapses on the first click inside) and after
+    // it closes (#732)
+    if (window.TranscriptSelection && typeof window.TranscriptSelection.show === 'function') window.TranscriptSelection.show();
+    if (modalToggle.checked) populateModal();
+  });
   [aspectSelect, fitCrop, fitFit].forEach((el) => {
     if (el !== null) el.addEventListener('change', () => { updateFrameVisibility(); saveExportOpts(); });
   });
@@ -1923,6 +2355,11 @@
   [burnCheck, retimeCheck, vttCheck, srtCheck, projectCheck].forEach((el) => {
     if (el !== null) el.addEventListener('change', saveExportOpts);
   });
+  burnCheck.addEventListener('change', updateBurnVisibility);
+  if (captionColourInput !== null) {
+    captionColourInput.addEventListener('input', saveExportOpts);
+    captionColourInput.addEventListener('change', saveExportOpts);
+  }
   startBtn.addEventListener('click', () => {
     if (!finished) { runExport(); return; }
     modalToggle.checked = false;
@@ -1944,12 +2381,21 @@
   // stands, which is what an export started at that moment would capture.
   const liveContext = (sections, rate, dropStruck) => captureContext({ sections, rate, dropStruck });
   window.MediaExportCaptions = Object.freeze({
-    parseVttCues, retimeCues, cuesToVtt, cuesToSrt, cuesToChunks, drawCaptionOverlay,
+    parseVttCues, retimeCues, clipCues, cuesToVtt, cuesToSrt, cuesToChunks, drawCaptionOverlay,
     retimedCues: (sections, rate) => retimedCues(liveContext(sections, rate, false)),
     genRetimedCaptions: (sections, rate, dropStruck) => genRetimedCaptions(liveContext(sections, rate, dropStruck)),
     buildCaptionChunks: (sections, rate, dropStruck) => buildCaptionChunks(liveContext(sections, rate, dropStruck)),
   });
   // The framing geometry for portrait and square output (#690), pure, so it
   // can be checked without rendering a video
-  window.MediaExportFrame = Object.freeze({ FRAME_SIZES, outputSize, coverRegion, containRegion, captionLayout });
+  // the encoder checks, for tests: the verdicts, and a way to ask again
+  window.MediaExportEncoders = Object.freeze({
+    h264Check,
+    resetH264Check: () => { h264Verdict = null; },
+  });
+  window.MediaExportFrame = Object.freeze({ FRAME_SIZES, outputSize, coverRegion, coverPlacement, containRegion, makeFrameDrawer, captionLayout });
+  // The selection as a clip (#775): the words' own times, the kept sections
+  // inside them and their length, as the Selection option reads them, so
+  // what is shown beside the player is what the export would make.
+  window.MediaExportClip = Object.freeze({ selectedClip, clipSections, keptDuration, fmtLen });
 })();

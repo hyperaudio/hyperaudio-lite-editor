@@ -7,7 +7,7 @@ import { test, expect } from '@playwright/test';
 
 const rows = (page) => page.evaluate(() => [...document.querySelectorAll('#captions-display .caption')].map((r) => ({
   start: r.querySelector('.start').value, end: r.querySelector('.end').value,
-  line1: r.querySelector('.line1').value, line2: r.querySelector('.line2').value,
+  line1: r.querySelector('.lines').value.split('\n')[0] || '', line2: r.querySelector('.lines').value.split('\n')[1] || '',
 })));
 
 const FADGI = [
@@ -77,4 +77,35 @@ test('our own coloured export re-imports with only its cues (#672)', async ({ pa
   expect(after).toHaveLength(before.length);
   expect(after.map((r) => r.start)).toEqual(before.map((r) => r.start));
   expect(JSON.stringify(after)).not.toContain('STYLE');
+});
+
+test('a cue time without hours is shown with them, like every other caption (#861)', async ({ page }) => {
+  const cues = await page.evaluate(() => window.parseVttCuesForEditor('WEBVTT\n\n00:01.000 --> 00:03.000 line:90%\nshort\n\n00:04.000 --> 01:00:06.500\nlong\n'));
+  expect(cues).toEqual([
+    { start: '00:00:01.000', stop: '00:00:03.000', text: 'short\n' },
+    { start: '00:00:04.000', stop: '01:00:06.500', text: 'long\n' },
+  ]);
+});
+
+// #854: version 2.0 of FADGI's guidelines puts the metadata in a NOTE block,
+// as in its own example, with local elements that start with an underscore
+test('a FADGI 2.0 NOTE block is not caption text (#854)', async ({ page }) => {
+  const v2 = [
+    'WEBVTT', '',
+    'NOTE',
+    'Type: caption',
+    'Language: eng',
+    'Responsible Party: US, Library of Congress',
+    'File Creator: Hyperaudio Lite Editor 1.3.56',
+    'Origin History: Transcribed by transformers.js (onnx-community/whisper-small.en_timestamped).',
+    'Origin History: Corrected in Hyperaudio Lite Editor.',
+    '_Human Review Level: partially-corrected',
+    '',
+    '00:00:01.000 --> 00:00:03.000', 'first', '',
+    '00:00:04.000 --> 00:00:05.000', 'second', '',
+  ].join('\n');
+  await page.evaluate((vtt) => window.populateCaptionEditorFromVtt(vtt), v2);
+  const built = await rows(page);
+  expect(built.map((r) => [r.start, r.line1])).toEqual([['00:00:01.000', 'first'], ['00:00:04.000', 'second']]);
+  expect(JSON.stringify(built)).not.toMatch(/Type:|NOTE|Origin|_Human/);
 });

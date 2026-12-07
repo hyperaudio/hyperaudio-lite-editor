@@ -1,8 +1,8 @@
 /**
  * settings.js
  * (C) The Hyperaudio Project
- * @version 1.3.25 — last changed in release 1.3.25
- * @license MIT
+ * @version 1.3.53 — last changed in release 1.3.53
+ * @license AGPL-3.0-only
  *
  * The settings modal (#615): the user's choices, as opposed to the project's.
  * The rule for what belongs here is whether it travels in the .hyperaudio —
@@ -35,7 +35,13 @@
 (function () {
   const KEY = 'hyperaudioSettings';
   const DEFAULTS = Object.freeze({
-    playOnDoubleClick: false,   // a double-click moves the playhead; does it also play? (#441, #541)
+    clickMovesPlayhead: true,   // a click on a word moves the playhead there while paused (#797)
+    playOnDoubleClick: true,    // a double-click moves the playhead; does it also play? (#441, #541, #827)
+    // Marks settings saved since double-click to play became the default
+    // (#827), so the one-time update below leaves them alone.
+    playOnDoubleClickRevised: true,
+    underlineCurrentWord: true, // a line under the word the player is on (#804)
+    selectionBar: true,         // Strike out and Export beside a transcript selection (#803)
     // Which reading rate the caption editor shows (#639): 'cps', 'wpm' or
     // 'none'. Characters per second is the streaming convention and the
     // stricter of the two, so it is the default; words per minute is what
@@ -72,6 +78,8 @@
     // are opt-in and come with a warning. The larger Whisper models were the
     // first, until the GPU-memory fix (#462) let them out.
     experimentalFeatures: false,
+    // The tour (js/tour.js, #718) has been shown, or closed, once
+    tourSeen: false,
   });
 
   // caption.js takes a maximum AND a minimum line length: the minimum is the
@@ -138,6 +146,7 @@
   // once, forever.
   const DISMISSAL_KEYS = Object.freeze([
     'noCaptionAlert',           // the captions-diverged warning (editor-core, #506)
+    'noStrikeHint',             // the deleted-not-cut hint (editor-audio-cut, #794)
   ]);
 
   // Every localStorage key the app writes, for Reset. Listed rather than
@@ -233,6 +242,22 @@
     }
   }
 
+  // Double-click to play from a word was off by default until #827. Every
+  // setting is saved the first time any one is changed, so settings saved
+  // before then nearly always hold that old default without anyone having
+  // chosen it. They are turned on once. Settings saved since carry the mark
+  // from DEFAULTS, so this never runs for them, and a user who turns
+  // double-click off afterwards keeps it off.
+  (function playOnDoubleClickForEveryone() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(KEY));
+      if (stored === null || typeof stored !== 'object' || stored.playOnDoubleClickRevised === true) return;
+      stored.playOnDoubleClick = true;
+      stored.playOnDoubleClickRevised = true;
+      localStorage.setItem(KEY, JSON.stringify(stored));
+    } catch (e) { /* private mode, or settings that do not parse: the defaults apply */ }
+  })();
+
   function readAll() {
     try {
       const stored = JSON.parse(localStorage.getItem(KEY));
@@ -249,6 +274,11 @@
     all[name] = value;
     try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) { /* private mode */ }
   }
+
+  // The current word's underline (#804) hangs off a class on the root, set
+  // here in the head so a page that has it off never shows it for a frame.
+  const reflectUnderline = () => document.documentElement.classList.toggle('ha-no-word-underline', get('underlineCurrentWord') === false);
+  reflectUnderline();
 
   const byId = (id) => document.getElementById(id);
 
@@ -349,6 +379,25 @@
         set('experimentalFeatures', experimental.checked);
         if (window.HyperaudioExperimental) window.HyperaudioExperimental.apply();
       });
+    }
+
+    const clickSeek = byId('setting-click-moves-playhead');
+    if (clickSeek !== null) {
+      clickSeek.checked = get('clickMovesPlayhead') === true;
+      clickSeek.addEventListener('change', () => set('clickMovesPlayhead', clickSeek.checked));
+    }
+
+    const underline = byId('setting-underline-current-word');
+    if (underline !== null) {
+      underline.checked = get('underlineCurrentWord') !== false;
+      underline.addEventListener('change', () => { set('underlineCurrentWord', underline.checked); reflectUnderline(); });
+    }
+
+    // the selection bar (js/selection-menu.js) reads this at every showing
+    const selectionBar = byId('setting-selection-bar');
+    if (selectionBar !== null) {
+      selectionBar.checked = get('selectionBar') !== false;
+      selectionBar.addEventListener('change', () => set('selectionBar', selectionBar.checked));
     }
 
     const toggle = byId('setting-play-on-dblclick');

@@ -51,9 +51,13 @@ export function analyseWav(buf, win = 0.5) {
 }
 
 // Build transcript HTML from [startMs, durMs, struck?] triples.
+// A word is [startMs, durationMs, struck?, text?]. The text defaults to "w"
+// because most gap and strike fixtures care only about timings; give it a real
+// word where the behaviour under test reads the text (#703: the truncated-word
+// guard weighs a duration against the word's syllables).
 export function transcriptHtml(words) {
-  return '<article><section><p>' + words.map(([m, d, s]) =>
-    `<span data-m="${m}" data-d="${d}"${s ? ' style="text-decoration: line-through;"' : ''}>w </span>`
+  return '<article><section><p>' + words.map(([m, d, s, text]) =>
+    `<span data-m="${m}" data-d="${d}"${s ? ' style="text-decoration: line-through;"' : ''}>${text || 'w'} </span>`
   ).join('') + '</p></section></article>';
 }
 
@@ -119,5 +123,38 @@ export async function withoutIntroProject(page) {
     const response = await route.fetch();
     const body = (await response.text()).replace(/ data-intro-title="[^"]*"/, '');
     await route.fulfill({ response, body });
+  });
+}
+
+// The export formats this browser can encode, as the export dialog offers
+// them (#706). Playwright's Chromium on Linux has no AAC or H.264 encoder, so
+// 'm4a' and 'mp4' are missing there; a test that needs one skips, saying so,
+// rather than timing out waiting for a download that cannot happen.
+export async function exportFormats(page) {
+  await page.goto('/index.html');
+  await page.waitForSelector('#hypertranscript [data-m]');
+  await page.evaluate(() => {
+    const m = document.getElementById('export-modal');
+    m.checked = true;
+    m.dispatchEvent(new Event('change'));
+  });
+  await page.waitForFunction(() => document.getElementById('export-format').options.length > 0, null, { timeout: 60000 });
+  return page.evaluate(() => {
+    const formats = [...document.getElementById('export-format').options].map((o) => o.value);
+    document.getElementById('export-modal').checked = false;
+    return formats;
+  });
+}
+
+// Double-click to play is on by default (#827), and then a double-click on a
+// word selects nothing. A spec that selects a word by double-clicking turns
+// it off before the page loads, keeping any other settings, as a user who
+// prefers double-click to select would have it.
+export async function doubleClickSelects(page) {
+  await page.addInitScript(() => {
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem('hyperaudioSettings')) || {}; } catch (e) { stored = {}; }
+    localStorage.setItem('hyperaudioSettings',
+      JSON.stringify({ ...stored, playOnDoubleClick: false, playOnDoubleClickRevised: true }));
   });
 }

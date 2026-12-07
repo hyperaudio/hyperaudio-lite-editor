@@ -3,7 +3,7 @@
  * .hyperaudio PROJECT SAVE — format, container, OPFS working copy, UI
  * ============================================================================
  *
- * @version 1.3.28 — last changed in release 1.3.28
+ * @version 1.3.59 — last changed in release 1.3.59
  *
  * Implements the .hyperaudio format v1.2 (normative spec:
  * docs/hyperaudio-format.md — originated in issue #403). 1.1 added media.kind
@@ -76,6 +76,22 @@
   }
   function isLinkUrl(src) {
     return typeof src === 'string' && (/^https?:/i.test(src) || isEmbedderLinkUrl(src));
+  }
+  // A host's URL for a File the user chose in an import dialog, or null. The
+  // host keeps the media itself and serves it over a scheme it declared, so a
+  // project imported with local media should be a link to the host's copy,
+  // not a second copy in the editor's storage. The optional, synchronous
+  // hook window.hyperaudioMediaUrl(file) answers, in the arrangement of
+  // hyperaudioMediaInfo and hyperaudioMediaPoster (#744, #781): no hook, a throw,
+  // or anything but a URL on a declared scheme means the blob URL as before.
+  function hostMediaUrl(file) {
+    try {
+      const hook = typeof window !== 'undefined' ? window.hyperaudioMediaUrl : undefined;
+      const url = typeof hook === 'function' && file ? hook(file) : null;
+      return isEmbedderLinkUrl(url) ? url : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   // Reader security (spec § 10): cap on text entries before/after inflating
@@ -563,10 +579,12 @@
     return named !== undefined ? named[1] : '';
   }
 
-  // The WebVTT header block — every line between the WEBVTT line and the
-  // first blank line — removed. That is where FADGI puts its metadata (#673);
-  // the WEBVTT line itself, and everything from the first blank line on, is
-  // kept exactly. null stays null.
+  // FADGI's metadata (#673) removed. Version 1.0 put it in the WebVTT header
+  // block, every line between the WEBVTT line and the first blank line, and
+  // the whole header block goes. Version 2.0 (#854) puts it in a NOTE block
+  // before the first cue, and that block goes too, known by its File Creator
+  // line, so anyone's own NOTE blocks stay. Everything else is kept exactly.
+  // null stays null.
   function plainCaptionsVtt(vtt) {
     if (typeof vtt !== 'string') return vtt;
     const m = /^(\uFEFF?WEBVTT[^\r\n]*)(\r?\n)/.exec(vtt);
@@ -575,7 +593,26 @@
     const blank = rest.search(/\r?\n\r?\n|^\r?\n/);
     if (blank === -1) return vtt;                       // header lines and nothing else: leave it
     const headerEnd = rest.startsWith(m[2]) ? 0 : rest.indexOf(m[2] + m[2]) + m[2].length;
-    return m[1] + m[2] + rest.slice(headerEnd);
+    return withoutFadgiNote(m[1] + m[2] + rest.slice(headerEnd));
+  }
+
+  // The first NOTE block before the first cue that carries a File Creator
+  // line, removed with the blank line after it.
+  function withoutFadgiNote(vtt) {
+    const note = /\r?\n\r?\nNOTE(?=\r?\n)/g;    // a blank line, then NOTE on its own
+    let found;
+    while ((found = note.exec(vtt)) !== null) {
+      const start = found.index + found[0].length - 'NOTE'.length;
+      const before = vtt.slice(0, start);
+      if (before.includes('-->')) return vtt;           // past the first cue
+      const end = /\r?\n\r?\n/g;
+      end.lastIndex = start;
+      const close = end.exec(vtt);
+      const block = vtt.slice(start, close === null ? vtt.length : close.index);
+      if (!/^File Creator: /m.test(block)) continue;
+      return before + (close === null ? '' : vtt.slice(close.index + close[0].length));
+    }
+    return vtt;
   }
 
   /* ==========================================================================
@@ -619,7 +656,13 @@
   async function writeFileTo(dir, name, data) {
     const handle = await dir.getFileHandle(name, { create: true });
     const writable = await handle.createWritable();
-    await writable.write(data);
+    try {
+      await writable.write(data);
+    } catch (e) {
+      // a write that fails (a full disk) is abandoned, not left half open
+      try { await writable.abort(); } catch (_) { /* already gone */ }
+      throw e;
+    }
     await writable.close();
   }
 
@@ -646,7 +689,9 @@
       const dir = await getProjectDir(id, false);
       const mediaDir = await dir.getDirectoryHandle('media');
       const handle = await mediaDir.getFileHandle(filename);
-      return await handle.getFile();
+      const file = await handle.getFile();
+      // an empty file is what a write cut short leaves behind (#738): missing
+      return file.size > 0 ? file : null;
     } catch (e) {
       return null;
     }
@@ -896,6 +941,12 @@
   // already carries the same information.
   function signatureFor(project, vtt) {
     project.modified = '';
+    // What the player reports about the medium settles after metadata is in,
+    // often after the project was signed — none of it is an edit. Left in,
+    // a document back on its save never compared equal on a fresh page.
+    if (project.media) {
+      project.media = Object.assign({}, project.media, { durationSeconds: 0, hasVideo: null });
+    }
     const syncOn = !!(project.options && project.options.captions
       && project.options.captions.updateFromTranscript !== false);
     return JSON.stringify(project) + '\u001f' + (syncOn ? '' : (vtt || ''));
@@ -947,6 +998,17 @@
   // from the container outright.
   //
   // NOT getTranscriptData(), whose blanket class strip destroys the speaker class.
+  // The transcript element the editor's state is read from: the live one, or
+  // the cached one while the caption editor has the screen. null when neither.
+  function editorTranscriptRoot() {
+    const el = document.querySelector('#hypertranscript');
+    if (el !== null) return el;
+    if (typeof transcriptCache !== 'undefined' && transcriptCache !== null) {
+      return transcriptCache.querySelector('#hypertranscript');
+    }
+    return null;
+  }
+
   function getEditorTranscriptHtml() {
     const el = document.querySelector('#hypertranscript');
     if (el !== null) return sanitizeTranscriptClasses(el.innerHTML);
@@ -962,10 +1024,22 @@
     return htmlToJSON(getEditorTranscriptHtml());
   }
 
+  // Word spans in a piece of transcript markup: <span> start tags carrying
+  // data-m, less the speaker labels. Read off the tags rather than by parsing
+  // the document (#734): this runs twice on every draft write, and two
+  // DOMParser passes over a long transcript were most of that write's cost.
+  // The markup is the editor's own or jsonToHTML's, attributes always quoted.
   const wordSpanCount = (html) => {
     try {
-      return new DOMParser().parseFromString(String(html), 'text/html')
-        .querySelectorAll('span[data-m]:not(.speaker)').length;
+      const tags = String(html).match(/<span\b[^>]*>/gi) || [];
+      let count = 0;
+      for (const tag of tags) {
+        if (!/\sdata-m\s*=/i.test(tag)) continue;
+        const cls = /\sclass\s*=\s*("([^"]*)"|'([^']*)')/i.exec(tag);
+        if (cls !== null && /(^|\s)speaker(\s|$)/.test(cls[2] !== undefined ? cls[2] : cls[3])) continue;
+        count += 1;
+      }
+      return count;
     } catch (e) {
       return -1; // unknown; the invariant below treats that as "don't judge"
     }
@@ -1097,20 +1171,35 @@
 
   // Snapshot the full editor state for the writer. Pure DOM reads; the media
   // bytes themselves are handled separately (write-once / resolve-on-demand).
+  // The project's title as the library shows it: the title field (#449),
+  // the session's title, else the media's name — a link's URL leaf included,
+  // so a project transcribed from a URL is named after its file. One rule,
+  // shared with getProjectTitle, which used to fall back to the captured File
+  // alone and so had NO name for URL-mode media: every download of a project
+  // straight after transcribing from a URL was "hyperaudio-export.*".
+  function projectDisplayTitle(media) {
+    const titleField = document.querySelector('#project-title');
+    if (titleField !== null && titleField.value.trim() !== '') return titleField.value.trim();
+    if (session.title) return session.title;
+    const descriptor = media || currentMediaDescriptor();
+    return descriptor.filename || '';
+  }
+
   function gather() {
     // One read of the DOM, parsed once; the HTML entry is projected from the
     // resulting JSON rather than read again (#489).
     const source = getEditorTranscriptHtml();
-    const transcript = htmlToJSON(source);
+    // the JSON straight from the element the markup came from (#734), not
+    // from parsing that markup back; the markup is kept for the projection's
+    // word-count check and its fallback
+    const root = editorTranscriptRoot();
+    const transcript = htmlToJSON(root !== null ? root : source);
     const html = projectTranscriptHtml(transcript, source);
     const versionMeta = document.querySelector('meta[name="version"]');
-    const titleField = document.querySelector('#project-title'); // #449's field, when present
     const summaryEl = document.getElementById('summary');
     const topicsEl = document.getElementById('topics');
     const media = currentMediaDescriptor();
-    const title = (titleField !== null && titleField.value.trim() !== '')
-      ? titleField.value.trim()
-      : (session.title || media.filename || 'project');
+    const title = projectDisplayTitle(media) || 'project';
 
     return {
       generatorVersion: versionMeta !== null ? versionMeta.content : '',
@@ -1269,6 +1358,17 @@
       const seconds = Math.round(provenance.seconds % 60);
       rows.push(['Time taken', minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`]);
     }
+    // the same arithmetic as the live row, from the audio length and rate
+    // recorded at transcription
+    if (provenance && typeof window.formatEstimatedCost === 'function') {
+      const cost = window.formatEstimatedCost(provenance.audioSeconds, provenance.rateUsdPerMinute);
+      if (cost !== null) rows.push(['Estimated cost', cost]);
+    }
+    // the stretches whose timing the engine got wrong, as the live row named them
+    if (provenance && typeof window.formatUnreliableTiming === 'function') {
+      const timing = window.formatUnreliableTiming(provenance.unreliableTiming);
+      if (timing !== null) rows.push(['Timing', timing]);
+    }
     if (provenance && provenance.transcribedAt) {
       const at = new Date(provenance.transcribedAt);
       if (!Number.isNaN(at.getTime())) rows.push(['Transcribed', at.toLocaleString()]);
@@ -1391,10 +1491,23 @@
       // Media: original file via an object URL; a "link" descriptor plays the
       // remote URL directly (degraded is declared by the caller's messaging).
       const player = document.querySelector('#hyperplayer');
+      // A project opens paused (#868). Play pressed on an empty player leaves
+      // it waiting for media, and a new source does not stop a player that
+      // had none, so the next project's media would start by itself, and its
+      // transcript, set up after the play event, would never highlight.
+      player.pause();
       if (loaded.mediaFile) {
         player.src = URL.createObjectURL(loaded.mediaFile);
       } else if (!loaded.recovered && loaded.project.media.kind === 'link' && loaded.project.media.url) {
         player.src = loaded.project.media.url;
+      } else if (!loaded.recovered && (loaded.project.media.kind === 'original' || loaded.project.media.kind === 'none')) {
+        // its own media is missing (#738), or it has none (#677): nothing,
+        // rather than the previous project's media left playing under this
+        // transcript. Left on the player, that media was also what the next
+        // save recorded as this project's, as a link, so a text-only project
+        // quietly adopted whatever had been playing before it was opened.
+        player.removeAttribute('src');
+        player.load();
       }
 
       // Captions through the one door: fresh track AND a paint flush (#356/#287).
@@ -1441,8 +1554,9 @@
         }
         const view = options.view || {};
         const speakersToggle = document.querySelector('#show-speakers');
-        if (speakersToggle !== null && typeof view.showSpeakers === 'boolean'
-            && speakersToggle.checked !== view.showSpeakers) {
+        // applied even when the toggle is already right: the names were
+        // just drawn, and with Speakers off they must be hidden (#883)
+        if (speakersToggle !== null && typeof view.showSpeakers === 'boolean') {
           speakersToggle.checked = view.showSpeakers;
           speakersToggle.dispatchEvent(new Event('change'));
         }
@@ -1490,6 +1604,10 @@
   // media stay as separate immutable files. gather() and the projectId
   // capture are synchronous, so the write is of ONE document to ITS OWN
   // directory even if a switch lands mid-write.
+  // A draft is only written while the document differs from its last save.
+  // Back on the save — a view switch flipped and flipped back, a typed
+  // character deleted again — there is nothing to keep: any draft is
+  // retired and null comes back, so the caller can take the dot off.
   async function writeStateFile(projectId, filename) {
     // Every component is read and the payload serialised BEFORE the first
     // await (#654). The captions used to be read after the directory lookup,
@@ -1508,6 +1626,10 @@
       html: state.html,
       captionsVtt: vtt !== '' ? vtt : null,
     });
+    if (filename === DRAFT_FILE && savedSignature !== null && signatureOfParts(json, vtt) === savedSignature) {
+      await deleteProjectEntry(projectId, DRAFT_FILE);
+      return null;
+    }
     const dir = await getProjectDir(projectId, true);
     await writeFileTo(dir, filename, payload);
     // Every commit funnels through here (save, project birth, open-seeding),
@@ -1529,7 +1651,8 @@
     return t !== null && t.querySelector('[data-transcript-notice]') !== null;
   }
 
-  // Resolves to what happened (#659): 'persisted', 'skipped' (nothing to
+  // Resolves to what happened (#659): 'persisted', 'clean' (the document is
+  // its save again — any draft retired), 'skipped' (nothing to
   // write, or this tab may not), or 'failed'. A failure used to be swallowed
   // into silence: the pending flag was cleared, the flush resolved, and a
   // project switch went ahead and replaced the document — the newest edit
@@ -1541,8 +1664,22 @@
     if (transcriptIsNotice()) return 'skipped';
     autosavePending = false;
     const projectId = session.projectId;
+    const editAtGather = editGeneration;
     try {
       const state = await writeStateFile(projectId, DRAFT_FILE);
+      if (state === null) {
+        // the document is its save again: the dot comes off, unless an edit
+        // landed while this was being checked
+        await updateLibrary((lib) => {
+          const entry = lib.projects.find((p) => p.id === projectId);
+          if (entry !== undefined) entry.lastDraftAt = 0;
+        });
+        if (session.projectId === projectId && editGeneration === editAtGather) {
+          sessionEdited = false;
+          updateSaveIndicator();
+        }
+        return 'clean';
+      }
       await touchLibraryEntry(projectId, state, { draft: true });
       return 'persisted';
     } catch (e) {
@@ -1825,13 +1962,37 @@
       const src = player !== null ? player.src : '';
       if (isLinkUrl(src) && session.mediaFileFromUrl !== src) return;
     }
+    // Stored under the name the project records (sanitizeMediaFilename), so
+    // the one it is looked up by is the one it was written under.
+    const name = sanitizeMediaFilename(session.mediaFile.name);
+    const file = session.mediaFile;
+    const projectId = session.projectId;
+    mediaWritesInFlight.add(projectId);
     try {
-      const mediaDir = await pruneMediaExcept(session.projectId, session.mediaFile.name);
-      if (mediaDir !== null) await writeFileTo(mediaDir, session.mediaFile.name, session.mediaFile);
+      const mediaDir = await pruneMediaExcept(session.projectId, name);
+      if (mediaDir !== null) {
+        await writeFileTo(mediaDir, name, file);
+        // a write that ended short (a full disk can end one without an
+        // error reaching here) is a failed write, said as one
+        const written = (await (await mediaDir.getFileHandle(name)).getFile()).size;
+        if (written !== file.size) throw new Error(`media write incomplete: ${written} of ${file.size} bytes`);
+      }
     } catch (e) {
       console.warn('hyperaudio-save: media write failed', e);
+      // Said, not only logged (#738): the project is saved without its media,
+      // and on the next visit it would ask for the file with no idea why.
+      const quota = e && (e.name === 'QuotaExceededError' || /quota|space/i.test(String(e.message)));
+      projectAlert('The media file "' + file.name + '" could not be saved with this project'
+        + (quota ? ', as there is not enough free space on this computer.' : '.')
+        + '\n\nThe transcript and captions are saved. Keep the media file: when you open the project again you will be asked to choose it.');
+    } finally {
+      mediaWritesInFlight.delete(projectId);
     }
   }
+  // Projects whose media is being copied into storage right now: a large
+  // video takes a while, and opening the project meanwhile finds an empty
+  // file. That is not missing media, and must not be offered as such.
+  const mediaWritesInFlight = new Set();
 
   // The current session's origin as held in memory, written to the project
   // dir — used when a project is born and when a deleted-but-on-screen
@@ -1848,7 +2009,7 @@
 
   // The origin (spec § 5): written once when a project is born from a
   // transcription/import, immutable afterwards, never with struck flags.
-  async function writeOriginOnce(transcript) {
+  function originJsonOf(transcript) {
     const clean = {
       words: (transcript.words || []).map((w) => {
         const word = { start: w.start, end: w.end, text: w.text };
@@ -1861,8 +2022,11 @@
         ? paragraphNormalizer(transcript).paragraphs
         : transcript.paragraphs || []),
     };
+    return JSON.stringify(clean, null, 2);
+  }
+  async function writeOriginOnce(transcript) {
     session.hasOriginal = true;
-    session.originalJson = JSON.stringify(clean, null, 2);
+    session.originalJson = originJsonOf(transcript);
     await writeOriginToProjectDir();
   }
 
@@ -1885,10 +2049,27 @@
     clearTimeout(autosaveTimer);
     autosaveTimer = null;
     autosavePending = false;
-    releaseProjectLock();
+    // Retranscribe (#677): the result replaces the project it was started
+    // from, which is the one the session still points at (or none, when the
+    // user watched the loader from its Recents row). The project keeps its
+    // id, title, creation date and envelope, and gets a new origin, a new
+    // saved state and the engine's provenance. Its media stays as it is.
+    const replaces = birthReplaces;
+    birthReplaces = null;
+    const replacing = replaces !== null && opfsAvailable
+      && (session.projectId === replaces || session.projectId === null);
+    // The lock on the project being replaced is kept: released and asked for
+    // again at once, the browser still held it, the session went read-only,
+    // and the promotion that followed re-read the project from disk, over
+    // the result. A fresh project releases the outgoing one's lock as before.
+    if (!replacing) releaseProjectLock();
     session.active = true;
-    session.projectId = opfsAvailable ? newProjectId() : null;
-    session.created = nowIso();
+    if (replacing) {
+      session.projectId = replaces;
+    } else {
+      session.projectId = opfsAvailable ? newProjectId() : null;
+      session.created = nowIso();
+    }
     session.hasOriginal = false;
     session.mediaFileFromUrl = null;
     // A birth with NO source in the player is a text-only document (a JSON/SRT
@@ -1913,8 +2094,10 @@
       }
     }
     session.pendingReconcile = null;
-    session.title = '';
-    session.envelope = null; // a fresh document has no envelope to preserve
+    if (!replacing) {
+      session.title = '';
+      session.envelope = null; // a fresh document has no envelope to preserve
+    }
     // With OPFS the birth is committed below and the project starts CLEAN;
     // without it nothing persists, so the session stays marked edited and
     // the quit guard keeps protecting the on-screen work.
@@ -1934,10 +2117,16 @@
     signalDocumentIdentity('transcription-or-import');
     try {
       if (opfsAvailable && session.projectId !== null) {
-        await acquireProjectLock(session.projectId); // fresh id: always granted
+        // a fresh id is always granted; a replaced project's lock is already
+        // held, unless the loader was watched from its row, which let it go
+        if (!replacing || !hasProjectLock) await acquireProjectLock(session.projectId);
         await writeOriginOnce(getEditorTranscriptJson());
         await resolveMediaFile();
-        await writeMediaOnce();
+        // a replaced project's media is already in its directory: writing it
+        // again would copy the whole file back into storage for nothing
+        if (!replacing) await writeMediaOnce();
+        // a draft of the transcript being replaced must not outlive it
+        if (replacing) await deleteProjectEntry(session.projectId, DRAFT_FILE);
         await commitInitialState(session.projectId); // v0: as transcribed/imported
         updateSaveIndicator();
       }
@@ -2002,12 +2191,19 @@
     const msg = el.querySelector('#project-dialog-message');
     msg.style.marginTop = opts.title ? '0' : '22px';
     msg.textContent = '';
-    String(message).split('\n\n').forEach((para, i) => {
-      const pEl = document.createElement('p');
-      pEl.textContent = para;
-      if (i > 0) pEl.style.marginTop = '12px';
-      msg.appendChild(pEl);
-    });
+    // Text, in paragraphs, or a node the caller built (#794: the strike-out
+    // hint puts the toolbar button's own icon in its sentence). A node, not
+    // markup, so no caller can put a string straight into the page.
+    if (message instanceof Node) {
+      msg.appendChild(message);
+    } else {
+      String(message).split('\n\n').forEach((para, i) => {
+        const pEl = document.createElement('p');
+        pEl.textContent = para;
+        if (i > 0) pEl.style.marginTop = '12px';
+        msg.appendChild(pEl);
+      });
+    }
     const confirmBtn = el.querySelector('#project-dialog-confirm');
     const cancelBtn = el.querySelector('#project-dialog-cancel');
     const extraBtn = el.querySelector('#project-dialog-extra');
@@ -2822,6 +3018,13 @@
     session.mediaFile = files.mediaFile;
     session.mediaFileFromUrl = null;
     session.pendingReconcile = project.media.kind === 'link' ? project.media : null;
+    retranscribeTarget = null; // a project taking the screen is not the one armed (#677)
+    // A project whose own media file is missing from storage (a save that
+    // failed or was cut short, #738) says so and offers to take it back,
+    // as one opened from a file without its media does.
+    if (project.media.kind === 'original' && files.mediaFile === null && !mediaWritesInFlight.has(id)) {
+      setTimeout(() => offerMediaReconciliation(project.media), 0);
+    }
     session.hasOriginal = files.originalText !== null;
     session.originalJson = files.originalText;
     session.envelope = project; // §8.1: a save after restore must preserve unknown fields too
@@ -2861,7 +3064,62 @@
   // recovered birth stole the name, media and video of whatever project the
   // user was viewing. The identity survives until a birth consumes it, a new
   // transcription replaces it, or a user-initiated import clears it.
-  let pendingIdentity = null; // { file, fromUrl, playerSrc }
+  let pendingIdentity = null; // { file, fromUrl, playerSrc, name }
+  // Whether the transcription's own view (its loader) has the screen. It does
+  // from the moment the engine starts, loses it when the user opens a project,
+  // and gets it back when they click the in-progress row. What a finished
+  // transcription does next turns on this (#715).
+  let pendingOnScreen = false;
+  // an engine ended without a transcript while its loader had the screen
+  // (#763): the next notice is its error card, and no project owns the
+  // screen from then. Whisper paints a successful transcript after the same
+  // signal, so hyperaudioInit, and the next start, take the flag down.
+  let errorOnScreen = false;
+  // What the engine reported about a run that finishes off screen: kept here
+  // rather than on the session, which by then describes the open project.
+  let pendingProvenance = null; // { provenance, language }
+
+  /* Retranscribe (#677). A transcription started from a Recents row's
+   * Retranscribe item replaces THAT project's transcript instead of making a
+   * new project. The target is armed when the item opens the Transcribe
+   * dialog (library.retranscribe), committed when one of the engines' submit
+   * buttons is pressed, and consumed at the engine's busy signal, where it
+   * rides on the pending identity to the completion, on screen or in the
+   * background. The engines know nothing of it. Every submit button and the
+   * dialog's close button are labels for the same checkbox, so the checkbox
+   * change alone cannot tell a submit from a close: the submit's click comes
+   * first and marks the target committed, and a change without that mark,
+   * or one that opens the dialog afresh, disarms it. Opening another project
+   * and an import disarm it too. */
+  let retranscribeTarget = null; // { id, name, committed }
+  let birthReplaces = null;      // the id an on-screen completion replaces, read by onNewTranscript
+  // A submit button says so itself (#768): the marker on the element, rather
+  // than a list of ids here, so an engine outside this repository, a host's
+  // own dialog say, commits by the same rule as the five in index.html.
+  const SUBMIT_LABELS = '[data-transcribe-submit]';
+
+  // options.committed: the caller has already decided the next busy signal
+  // is the replacement (#768), a host that runs its own engine without the
+  // editor's dialog has, by the time it starts. Closing the Transcribe
+  // dialog without transcribing still disarms it, as for a button's commit.
+  async function armRetranscribe(id, options) {
+    if (!opfsAvailable || id === null || id === undefined || session.projectId !== id) return false;
+    const lib = await readLibrary();
+    const entry = lib.projects.find((p) => p.id === id);
+    if (entry === undefined) return false;
+    const committed = !!(options && options.committed === true);
+    retranscribeTarget = { id, name: entry.name || 'project', committed };
+    return true;
+  }
+  document.addEventListener('click', (e) => {
+    if (retranscribeTarget === null || !(e.target instanceof Element)) return;
+    const label = e.target.closest(SUBMIT_LABELS);
+    if (label !== null && !label.classList.contains('btn-disabled')) retranscribeTarget.committed = true;
+  }, true);
+  document.addEventListener('change', (e) => {
+    if (retranscribeTarget === null || !e.target || e.target.id !== 'transcribe-modal') return;
+    if (e.target.checked === true || !retranscribeTarget.committed) retranscribeTarget = null;
+  });
 
   function pendingTranscriptionInfo() {
     return pendingTranscription === null ? null : { name: pendingTranscription.name };
@@ -2896,6 +3154,10 @@
     if (typeof originalSetBusy === 'function') {
       window.setTranscriptBusy = function (busy) {
         try {
+          // The loader is read from #hypertranscript below, which the captions
+          // view takes off the page: leave it first (#787), as the original
+          // does for engines that call it directly.
+          if (busy === true && typeof window.leaveCaptionsView === 'function') window.leaveCaptionsView();
           const t = document.getElementById('hypertranscript');
           if (busy === true && t !== null) {
             // Carry the transcription's own IDENTITY, not just its loader:
@@ -2916,7 +3178,31 @@
               file: fileIsThisMediums ? session.mediaFile : null,
               fromUrl: fileIsThisMediums ? session.mediaFileFromUrl : null,
               playerSrc,
+              name: pendingTranscription.name,
             };
+            // Retranscribe (#677): this run replaces the armed project, which
+            // is the one on screen, and the in-progress row carries its name
+            if (retranscribeTarget !== null && retranscribeTarget.committed
+                && session.projectId === retranscribeTarget.id) {
+              pendingIdentity.replaceId = retranscribeTarget.id;
+              pendingIdentity.startedAt = Date.now();
+              pendingIdentity.name = retranscribeTarget.name;
+              // the in-progress row says which project, beside that project's own row
+              pendingTranscription.name = 'Retranscribing ' + retranscribeTarget.name;
+            }
+            retranscribeTarget = null;
+            pendingOnScreen = true;
+            errorOnScreen = false;
+            pendingProvenance = null;
+            // The summary and the topics on screen belong to the project that
+            // has just left it. Only Deepgram writes them, and it does so
+            // after this for its own run, so every other engine's project was
+            // born carrying the previous project's summary and topics, saved
+            // with it and shown in its info panel as if they were its own.
+            ['summary', 'topics'].forEach((id) => {
+              const el = document.getElementById(id);
+              if (el !== null) el.textContent = '';
+            });
             // ENGINE state, distinct from the transcript's aria-busy VIEW
             // state (which switching away deliberately clears): the NEW /
             // transcribe entry points grey on this class, so the gate holds
@@ -2936,6 +3222,13 @@
             if (t === null || t.querySelector('span[data-m]') === null) {
               pendingTranscription = null;
               document.documentElement.classList.remove('ha-transcribing');
+              // The identity stays: an engine that signals an error and then
+              // completes anyway (a measured Parakeet failure) still has its
+              // transcript named and paired right at the birth.
+              // Whether the error card is about to take the screen (#763) is
+              // decided at the card, not here: Whisper signals busy(false)
+              // before it paints a successful transcript too.
+              errorOnScreen = pendingOnScreen;
               notifyLibraryChanged(false);
             }
           }
@@ -2945,17 +3238,70 @@
     }
   }
 
+  // An engine's notice while its transcription runs in the background (#763).
+  // The loader was painted when the engine started, on screen, so a notice
+  // now is its error card, and the screen belongs to the project the user
+  // moved to: painted there it would cover that project's transcript, and
+  // the loader row would stay until the next hyperaudioInit, since busy(false)
+  // cannot tell this error from a completion about to be kept. The card is
+  // not painted. The row and the identity go, and the corner notice says
+  // what the card would have said. The engines that paint their cards
+  // without showTranscriptNotice are not covered here.
+  {
+    const originalShowNotice = window.showTranscriptNotice;
+    if (typeof originalShowNotice === 'function') {
+      window.showTranscriptNotice = function (html) {
+        try {
+          // The error card takes the screen (#763), over the previous
+          // project's media and transcript, both gone from view when the
+          // engine started: its row lit up again as the loader row went, as
+          // if the error were its. No project owns the screen now, as while
+          // the loader ran. The identity stays, as at the busy signal.
+          if (errorOnScreen) {
+            errorOnScreen = false;
+            if (session.projectId !== null) {
+              releaseProjectLock();
+              session.projectId = null;
+              sessionEdited = false;
+              updateSaveIndicator();
+              notifyLibraryChanged(false);
+            }
+          } else if (pendingTranscription !== null && pendingOnScreen === false && session.projectId !== null) {
+            const name = pendingTranscription.name;
+            pendingTranscription = null;
+            document.documentElement.classList.remove('ha-transcribing');
+            notifyLibraryChanged(false);
+            const holder = document.createElement('div');
+            holder.innerHTML = String(html).replace(/<br\s*\/?>/gi, ' ');
+            const said = holder.textContent.replace(/\s+/g, ' ').trim()
+              .replace(/^Sorry\.\s*/, '').replace(/^Transcription failed\.\s*/, '');
+            showReadyNotice({ id: null, name, note: '“' + name + '” was not transcribed. ' + said });
+            return;
+          }
+        } catch (e) { /* observing only — never break the engine's call */ }
+        return originalShowNotice.apply(this, arguments);
+      };
+    }
+  }
+
   // Registered at module load, BEFORE wireCapture registers onNewTranscript —
   // so the pending identity is restored before the birth gathers it.
   document.addEventListener('hyperaudioInit', () => {
+    errorOnScreen = false; // a transcript came after all
     if (pendingIdentity !== null) {
       session.mediaFile = pendingIdentity.file;
       session.mediaFileFromUrl = pendingIdentity.fromUrl;
       const player = document.getElementById('hyperplayer');
+      // An HLS URL plays through hls.js, which turns the player's src into a
+      // blob: MediaSource and records the real URL in data-media-ref
+      // (js/hls-source.js): that player already holds the transcription's
+      // media, and putting the .m3u8 URL back on it would break playback.
       if (player !== null && pendingIdentity.playerSrc
-          && player.src !== pendingIdentity.playerSrc) {
+          && player.src !== pendingIdentity.playerSrc
+          && player.dataset.mediaRef !== pendingIdentity.playerSrc) {
         player.src = pendingIdentity.playerSrc; // the transcription's own media back on the player
       }
+      birthReplaces = pendingIdentity.replaceId || null; // Retranscribe (#677): onNewTranscript reads it
       pendingIdentity = null;
     }
     if (pendingTranscription !== null) {
@@ -2965,11 +3311,346 @@
     }
   });
 
+  /* --------------------------------------------------------------------------
+   * A transcription that finishes while the user is in another project (#715)
+   * is saved to Recents and left there. It used to land on screen like any
+   * other: the engines write their result straight into #hypertranscript, so
+   * the project being worked on was replaced mid-sentence, the player moved to
+   * the new media, and whatever had been typed inside the autosave delay was
+   * lost with the view.
+   *
+   * The engines ask first. hyperaudioTranscriptionInBackground() says whether
+   * the screen belongs to a project, so they can hold back the writes they
+   * make on the way (player position, summary, caption track). Then
+   * hyperaudioKeepTranscription({ html, summary, topics, info }) takes the
+   * result: true means it is being written as a project of its own and the
+   * engine must touch nothing. The project is what a birth on screen would
+   * have made (origin, media, provenance, saved state), written directly, the
+   * way Add to Recents writes one (#693).
+   * ----------------------------------------------------------------------- */
+  function transcriptionInBackground() {
+    return opfsAvailable && pendingIdentity !== null && pendingOnScreen === false
+      && session.active === true && session.projectId !== null;
+  }
+  window.hyperaudioTranscriptionInBackground = transcriptionInBackground;
+
+  // What an engine's report says about a transcription, as the provenance a
+  // project records and the language it is in: { provenance, language }.
+  // named: the file, or the address, that was transcribed.
+  function provenanceOf(info, named) {
+    const provenance = {
+      engine: (info && info.service ? String(info.service) : '').toLowerCase(),
+      model: info && info.model ? String(info.model) : '',
+      transcribedAt: nowIso(),
+    };
+    // Optional fields (spec § 3.5, format 1.3) — persisted so the info
+    // modal's Time taken / Processing rows survive a reload (#457).
+    if (info && typeof info.seconds === 'number' && Number.isFinite(info.seconds)) {
+      provenance.seconds = Math.round(info.seconds * 10) / 10;
+    }
+    if (info && info.device) {
+      provenance.device = String(info.device);
+    }
+    // What a cloud run was billed for and at what rate, so a reopened project
+    // shows the same estimated cost as the live run did. Audio length as the
+    // service reported it, rate per minute in US dollars as the engine knew
+    // it on the day.
+    if (info && typeof info.audioSeconds === 'number' && Number.isFinite(info.audioSeconds) && info.audioSeconds > 0) {
+      provenance.audioSeconds = Math.round(info.audioSeconds * 1000) / 1000;
+    }
+    if (info && typeof info.rateUsdPerMinute === 'number' && Number.isFinite(info.rateUsdPerMinute) && info.rateUsdPerMinute > 0) {
+      provenance.rateUsdPerMinute = info.rateUsdPerMinute;
+    }
+    // Where the engine's word times cannot be right (squeezedRanges in
+    // js/converters/transcript-words.js), so a reopened project shows the
+    // same Timing row. Numbers only: start and end in seconds, the word count.
+    if (info && Array.isArray(info.unreliableTiming)) {
+      const sound = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+      const stretches = info.unreliableTiming
+        .filter((r) => r && sound(r.start) && sound(r.end) && r.end >= r.start)
+        .map((r) => (sound(r.words) ? { start: r.start, end: r.end, words: r.words } : { start: r.start, end: r.end }));
+      if (stretches.length > 0) provenance.unreliableTiming = stretches;
+    }
+    // What was really run (#668), recorded at transcription whatever
+    // the settings say: TPME exists to "capture what can be known about
+    // a transcript at the time of creation … but which may not be
+    // capturable later", and a project transcribed with provenance
+    // files switched off must still be able to describe itself fully
+    // when they are switched on. Never a key or a token: the engines
+    // hand over parameters, not credentials.
+    if (info && info.modelId) provenance.modelId = String(info.modelId);
+    if (info && info.engineVersion) provenance.engineVersion = String(info.engineVersion);
+    if (info && info.runtime) provenance.runtime = String(info.runtime);
+    if (info && info.parameters !== undefined && info.parameters !== null) {
+      try { provenance.parameters = JSON.parse(JSON.stringify(info.parameters)); } catch (e) { /* not plain data */ }
+    }
+    if (named) provenance.mediaFile = String(named);
+    const tag = languageTag(info && info.languageCode) || languageTag(info && info.language);
+    return { provenance, language: tag || (info && info.language ? String(info.language) : '') };
+  }
+
+  // The file, or the address, a pending transcription was made from
+  function pendingMediaName(identity) {
+    if (identity.file !== null && identity.file.name) return identity.file.name;
+    return isLinkUrl(identity.playerSrc) ? identity.playerSrc : '';
+  }
+
+  // Length and whether there is a picture, read off the media itself: the
+  // player is on another project's media, so it cannot be asked.
+  function probeMedia(src) {
+    return new Promise((resolve) => {
+      const unknown = { durationSeconds: 0, hasVideo: null };
+      if (!src) { resolve(unknown); return; }
+      const probe = document.createElement('video');
+      let settled = false;
+      const done = (answer) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        probe.removeAttribute('src');
+        try { probe.load(); } catch (e) { /* nothing to release */ }
+        resolve(answer);
+      };
+      const timer = setTimeout(() => done(unknown), 4000);
+      probe.preload = 'metadata';
+      probe.muted = true;
+      probe.addEventListener('loadedmetadata', () => done({
+        durationSeconds: Number.isFinite(probe.duration) ? Math.round(probe.duration * 1000) / 1000 : 0,
+        hasVideo: probe.videoWidth > 0,
+      }));
+      probe.addEventListener('error', () => done(unknown));
+      probe.src = src;
+    });
+  }
+
+  async function writeKeptTranscription(result, identity, reported) {
+    const transcript = htmlToJSON(result.html);
+    if (!transcript.words || transcript.words.length === 0) throw new Error('the result holds no timed words');
+    let file = identity.file;
+    const linkUrl = file === null && isLinkUrl(identity.playerSrc) ? identity.playerSrc : null;
+    if (file === null && linkUrl === null) {
+      // local media never captured as a File: take it from its blob: address
+      const blob = await (await fetch(identity.playerSrc)).blob();
+      const ext = (blob.type.split('/')[1] || 'bin').split(';')[0];
+      file = new File([blob], 'media.' + ext, { type: blob.type });
+    }
+    const own = file !== null ? URL.createObjectURL(file) : null;
+    let measured;
+    try {
+      measured = await probeMedia(own !== null ? own : linkUrl);
+    } finally {
+      if (own !== null) URL.revokeObjectURL(own);
+    }
+    const safeName = file !== null ? sanitizeMediaFilename(file.name) : '';
+    const media = file !== null
+      ? { kind: 'original', path: MEDIA_DIR + safeName, url: null, filename: safeName,
+        mimeType: file.type || '', durationSeconds: measured.durationSeconds, sizeBytes: file.size, hasVideo: measured.hasVideo }
+      : { kind: 'link', path: null, url: linkUrl, filename: mediaDisplayName2(linkUrl) || '',
+        mimeType: '', durationSeconds: measured.durationSeconds, sizeBytes: 0, hasVideo: measured.hasVideo };
+    // the app-wide settings come from the editor; everything that describes
+    // a PROJECT is this transcription's own, never the open project's
+    const base = gather();
+    const now = nowIso();
+    const language = reported !== null ? reported.language : '';
+    const state = Object.assign({}, base, {
+      envelope: null,
+      created: now,
+      modified: now,
+      media,
+      options: Object.assign({}, base.options, { captionSpeakers: [] }),
+      texts: {
+        title: media.filename || identity.name || 'project',
+        language: languageTag(language) || language || '',
+        summary: typeof result.summary === 'string' ? result.summary.trim() : '',
+        topics: Array.isArray(result.topics) ? result.topics.map((t) => String(t).trim()).filter((t) => t.length > 0) : [],
+      },
+      provenance: reported !== null ? reported.provenance : null,
+      hasOriginal: true,
+      transcript,
+      html: projectTranscriptHtml(transcript, result.html),
+    });
+    const project = buildProjectJson(state);
+    const valid = validateProjectJson(project);
+    if (!valid.ok) throw new Error('the new project failed validation: ' + valid.errors.map((e) => e.code).join(', '));
+    const id = newProjectId();
+    try {
+      const dir = await getProjectDir(id, true);
+      await writeFileTo(dir, ENTRY.original, originJsonOf(transcript));
+      if (file !== null) {
+        const mediaDir = await getMediaDir(id, true);
+        await writeFileTo(mediaDir, safeName, file);
+        const written = (await (await mediaDir.getFileHandle(safeName)).getFile()).size;
+        if (written !== file.size) throw new Error('media write incomplete: ' + written + ' of ' + file.size + ' bytes');
+      }
+      await writeFileTo(dir, SAVED_FILE, JSON.stringify({
+        json: serializeProjectJson(project),
+        html: state.html,
+        captionsVtt: null, // made from the transcript when the project is opened
+      }));
+      await touchLibraryEntry(id, state, { saved: true, active: false });
+    } catch (e) {
+      await deleteProjectDir(id); // best-effort: an orphan beats a half-written project
+      throw e;
+    }
+    return { id, name: state.texts.title };
+  }
+
+  // The way out when the write fails (storage full, say): the result must not
+  // be lost, so it lands on screen after all — once the open project's edits
+  // are safely in its draft, which the old path never waited for.
+  async function landKeptTranscriptionOnScreen(result, identity) {
+    await flushPendingDraft();
+    pendingIdentity = identity; // the birth restores the transcription's media from it
+    const t = document.getElementById('hypertranscript');
+    if (t === null) return;
+    const summaryEl = document.getElementById('summary');
+    const topicsEl = document.getElementById('topics');
+    if (summaryEl !== null && typeof result.summary === 'string') summaryEl.textContent = result.summary;
+    if (topicsEl !== null && Array.isArray(result.topics)) topicsEl.textContent = result.topics.join(', ');
+    t.innerHTML = result.html;
+    document.dispatchEvent(new CustomEvent('hyperaudioInit'));
+    document.dispatchEvent(new CustomEvent('hyperaudioGenerateCaptionsFromTranscript'));
+  }
+
+  // Says a transcript made off screen is ready. It stays until it is closed,
+  // or until its project is opened, which is the news having arrived.
+  let readyNotice = null; // { el, id }
+  function closeReadyNotice() {
+    if (readyNotice === null) return;
+    readyNotice.el.remove();
+    readyNotice = null;
+  }
+  function showReadyNotice(kept) {
+    closeReadyNotice();
+    const el = document.createElement('div');
+    el.id = 'transcript-ready-notice';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    const text = document.createElement('span');
+    text.className = 'transcript-ready-text';
+    text.textContent = kept.note || ('“' + kept.name + '” transcript is ready');
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'transcript-ready-close';
+    close.setAttribute('aria-label', 'Close');
+    close.title = 'Close';
+    close.textContent = '×';
+    close.addEventListener('click', closeReadyNotice);
+    el.appendChild(text);
+    el.appendChild(close);
+    document.body.appendChild(el);
+    readyNotice = { el, id: kept.id };
+  }
+  document.addEventListener('hyperaudioLibraryChanged', () => {
+    if (readyNotice !== null && session.projectId === readyNotice.id) closeReadyNotice();
+  });
+
+  // Retranscribe finishing off screen (#677): the result goes into the
+  // project it was started from. Not when that project was edited meanwhile
+  // (a draft or a save stamped after the run began): then it is kept as a
+  // new project, as any other, and the notice says why. When the project is
+  // the one on screen, its edits go to its draft first and the result lands
+  // on screen through the same door as a completion there, with the identity
+  // still carrying the project it replaces.
+  async function replaceKeptTranscription(result, identity, reported) {
+    const id = identity.replaceId;
+    const entry = (await readLibrary()).projects.find((p) => p.id === id);
+    const files = entry !== undefined ? await readProjectFiles(id) : null;
+    if (entry === undefined || files === null) return writeKeptTranscription(result, identity, reported);
+    const editedSince = async () => {
+      const fresh = (await readLibrary()).projects.find((p) => p.id === id);
+      return fresh === undefined || Math.max(fresh.lastDraftAt || 0, fresh.lastSavedAt || 0) > identity.startedAt;
+    };
+    const asNewProject = async () => {
+      const kept = await writeKeptTranscription(result, identity, reported);
+      kept.note = '“' + entry.name + '” was edited meanwhile, so the new transcript is saved as “' + kept.name + '”';
+      return kept;
+    };
+    if (session.projectId === id) {
+      // edits that could not reach the draft are edits all the same
+      if ((await flushPendingDraft()) === 'failed' || (await editedSince())) return asNewProject();
+      await landKeptTranscriptionOnScreen(result, identity);
+      return null; // on screen: no notice to show
+    }
+    if (await editedSince()) return asNewProject();
+    const transcript = htmlToJSON(result.html);
+    if (!transcript.words || transcript.words.length === 0) throw new Error('the result holds no timed words');
+    const previous = files.project;
+    const base = gather();
+    const now = nowIso();
+    const language = reported !== null ? reported.language : '';
+    const state = Object.assign({}, base, {
+      envelope: previous,
+      created: previous.created || now,
+      modified: now,
+      media: previous.media,
+      // the project's own options, not the open project's
+      options: Object.assign({}, previous.options || base.options, { captionSpeakers: [] }),
+      texts: {
+        title: entry.name || (previous.texts && previous.texts.title) || 'project',
+        language: languageTag(language) || language || (previous.texts && previous.texts.language) || '',
+        summary: typeof result.summary === 'string' ? result.summary.trim() : '',
+        topics: Array.isArray(result.topics) ? result.topics.map((t) => String(t).trim()).filter((t) => t.length > 0) : [],
+      },
+      provenance: reported !== null ? reported.provenance : null,
+      hasOriginal: true,
+      transcript,
+      html: projectTranscriptHtml(transcript, result.html),
+    });
+    const project = buildProjectJson(state);
+    const valid = validateProjectJson(project);
+    if (!valid.ok) throw new Error('the replaced project failed validation: ' + valid.errors.map((e) => e.code).join(', '));
+    const dir = await getProjectDir(id, true);
+    await writeFileTo(dir, ENTRY.original, originJsonOf(transcript));
+    await writeFileTo(dir, SAVED_FILE, JSON.stringify({
+      json: serializeProjectJson(project),
+      html: state.html,
+      captionsVtt: null, // made from the transcript when the project is opened
+    }));
+    await deleteProjectEntry(id, DRAFT_FILE);
+    await touchLibraryEntry(id, state, { saved: true, active: false });
+    return { id, name: state.texts.title };
+  }
+
+  window.hyperaudioKeepTranscription = function (result) {
+    if (!transcriptionInBackground() || !result || typeof result.html !== 'string') return false;
+    const identity = pendingIdentity;
+    let reported = pendingProvenance;
+    if (result.info) {
+      try { reported = provenanceOf(result.info, pendingMediaName(identity)); } catch (e) { /* best-effort */ }
+    }
+    // taken: a second result, or an import's hyperaudioInit, finds nothing here
+    pendingIdentity = null;
+    pendingProvenance = null;
+    const finish = () => {
+      if (pendingTranscription !== null) pendingTranscription = null;
+      document.documentElement.classList.remove('ha-transcribing');
+      notifyLibraryChanged(false);
+    };
+    const written = identity.replaceId
+      ? replaceKeptTranscription(result, identity, reported)
+      : writeKeptTranscription(result, identity, reported);
+    written.then((kept) => {
+      finish();
+      if (kept === null) return; // landed on screen
+      showReadyNotice(kept);
+      document.dispatchEvent(new CustomEvent('hyperaudioTranscriptionKept', { detail: kept }));
+    }).catch((e) => {
+      console.warn('hyperaudio-save: could not keep the transcription in the background', e);
+      finish();
+      return landKeptTranscriptionOnScreen(result, identity);
+    }).catch((e) => console.warn('hyperaudio-save: landing the transcription failed', e));
+    return true;
+  };
+
   // User-initiated content imports (SRT/VTT/JSON) also dispatch
   // hyperaudioInit; a surviving identity from an errored transcription must
   // not hijack THEIR media. The import paths call this before dispatching.
   function clearPendingTranscription() {
     pendingIdentity = null;
+    pendingProvenance = null;
+    retranscribeTarget = null;
+    birthReplaces = null;
     if (pendingTranscription !== null) {
       pendingTranscription = null;
       document.documentElement.classList.remove('ha-transcribing');
@@ -2992,6 +3673,7 @@
     pendingIdentity.playerSrc = canon;
     if (pendingTranscription !== null) {
       pendingTranscription.name = mediaDisplayName2(canon) || pendingTranscription.name;
+      pendingIdentity.name = pendingTranscription.name;
     }
     const t = document.getElementById('hypertranscript');
     const player = document.getElementById('hyperplayer');
@@ -3049,6 +3731,7 @@
     } finally {
       suppressCapture = false;
     }
+    pendingOnScreen = true;
     notifyLibraryChanged(false);
     return true;
   }
@@ -3061,6 +3744,7 @@
   // ENGINE's lifecycle signal (the wrapper above reads busy(false) without
   // spans as an engine failure and would drop the in-progress row).
   function leaveTranscriptionView() {
+    pendingOnScreen = false; // a project is taking the screen
     const t = document.getElementById('hypertranscript');
     if (t !== null && t.getAttribute('aria-busy') === 'true') {
       // Move the loader's LIVE NODES aside rather than snapshotting HTML: a
@@ -3452,11 +4136,101 @@
       await acquireProjectLock(session.projectId);
       await writeOriginOnce(getEditorTranscriptJson());
       await commitInitialState(session.projectId);
+      // Announce the document, as the open and import paths do (#793). Undo
+      // history took its baseline from the markup while the page was still
+      // parsing, and a host that swaps in its own intro before the seed runs
+      // would otherwise undo back to the markup's, over the host's media.
+      signalDocumentIdentity('intro-seed');
       updateSaveIndicator();
       return true;
     } catch (e) {
       console.warn('hyperaudio-save: seeding the intro project failed', e);
       return false;
+    }
+  }
+
+  /* Repair of borrowed links (#757). Before 1.3.43 a transcript imported
+   * without media was saved as a link to whatever the player held: the intro
+   * audio, or the page's own address (an empty URL field put on the player).
+   * Such a project plays the wrong media and offers to transcribe it. Every
+   * boot looks the index over for links to either address and sets those
+   * projects to no media, in their saved state, their draft and the index.
+   * The intro project links to the intro audio by right: it is told apart
+   * by its transcript, which opens with the intro's own words. A project
+   * open in another tab is left for the next boot. Nothing else is touched,
+   * and a library with no such link costs one pass over the index.
+   * ----------------------------------------------------------------------- */
+  const NONE_MEDIA = { kind: 'none', path: null, url: null, filename: '', mimeType: '', durationSeconds: 0, sizeBytes: 0 };
+
+  function sameAddress(a, b) {
+    try {
+      const x = new URL(a, window.location.href);
+      const y = new URL(b, window.location.href);
+      const strip = (p) => p.replace(/index\.html$/, '');
+      return x.origin === y.origin && strip(x.pathname) === strip(y.pathname);
+    } catch (e) { return false; }
+  }
+
+  async function repairBorrowedLinks(lib) {
+    const player = document.getElementById('hyperplayer');
+    const introUrl = player !== null ? (player.getAttribute('src') || '') : '';
+    const transcriptEl = document.getElementById('hypertranscript');
+    const wordOf = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    const introWords = transcriptEl === null ? []
+      : [...transcriptEl.querySelectorAll('[data-m]:not(.speaker)')].slice(0, 5).map((el) => wordOf(el.textContent)).filter((w) => w !== '');
+    const linksIntro = (url) => introUrl !== '' && sameAddress(url, introUrl);
+    const borrowed = lib.projects.filter((entry) => entry.media && entry.media.kind === 'link' && entry.media.url
+      && (sameAddress(entry.media.url, window.location.href) || linksIntro(entry.media.url)));
+    for (const entry of borrowed) {
+      try {
+        const files = await readProjectFiles(entry.id);
+        if (files === null) continue;
+        if (linksIntro(entry.media.url) && introWords.length > 0) {
+          // the origin, written once and never edited, is the stable tell; a
+          // project without one is judged on its transcript
+          let source = files.project.transcript;
+          try { if (files.originalText !== null) source = JSON.parse(files.originalText); } catch (e) { /* the transcript then */ }
+          const words = ((source && source.words) || []).slice(0, 5).map((w) => wordOf(w.text));
+          const matching = introWords.filter((w, i) => words[i] === w).length;
+          if (matching >= Math.min(3, introWords.length)) continue; // the intro project itself
+        }
+        const repair = async () => {
+          const dir = await getProjectDir(entry.id, false);
+          // Which of the two files is newer decides which one the project
+          // opens on (#659), a tie going to the draft, and rewriting must not
+          // change that. A draft older than the save is dead already and is
+          // dropped. Otherwise the save is rewritten first, the draft after.
+          const saved = await fileOrNull(dir, SAVED_FILE);
+          const draft = await fileOrNull(dir, DRAFT_FILE);
+          const stamped = [];
+          if (saved !== null) stamped.push({ name: SAVED_FILE, text: await saved.text() });
+          if (draft !== null) {
+            if (saved !== null && saved.lastModified > draft.lastModified) await deleteProjectEntry(entry.id, DRAFT_FILE);
+            else stamped.push({ name: DRAFT_FILE, text: await draft.text() });
+          }
+          for (const { name, text } of stamped) {
+            const snapshot = JSON.parse(text);
+            const project = JSON.parse(snapshot.json);
+            project.media = Object.assign({}, NONE_MEDIA);
+            snapshot.json = serializeProjectJson(project);
+            await writeFileTo(dir, name, JSON.stringify(snapshot));
+          }
+          await updateLibrary((l) => {
+            const e = l.projects.find((p) => p.id === entry.id);
+            if (e) e.media = { kind: 'none', filename: '', durationSeconds: 0, hasVideo: null, url: '' };
+          });
+          console.log('hyperaudio-save: "' + entry.name + '" linked to ' + entry.media.url + ' by mistake (#757), now a project with no media');
+        };
+        if ('locks' in navigator) {
+          await navigator.locks.request(PROJECT_LOCK_PREFIX + entry.id, { ifAvailable: true }, async (lock) => {
+            if (lock !== null) await repair(); // held elsewhere: next boot
+          });
+        } else {
+          await repair();
+        }
+      } catch (e) {
+        console.warn('hyperaudio-save: repairing a borrowed link failed', e);
+      }
     }
   }
 
@@ -3476,6 +4250,7 @@
       await migrateSingleSlotWork();
       const lib = await readLibrary();
       syncProjectsHint(lib); // self-heal a cleared/stale hint (#473)
+      await repairBorrowedLinks(lib); // text-only projects saved as links (#757)
       // First run: adopt the document already on screen as a project (#602).
       // Keyed on a marker, not on "is the library empty?" — otherwise deleting
       // the intro would only last until the next reload.
@@ -3687,7 +4462,9 @@
   function wireCapture() {
     // The original media File, captured at the existing engine file inputs —
     // no engine code is touched.
-    ['#file-input', '#parakeet-file-input', '#deepgram-file', '#assemblyai-file', '#parakeet-hf-file']
+    ['#file-input', '#parakeet-file-input', '#deepgram-file', '#assemblyai-file', '#parakeet-hf-file', '#more-languages-file',
+      // the local media chosen beside an imported caption file
+      '#srt-file', '#vtt-file', '#deepgram-json-file', '#whisper-json-file']
       .forEach((selector) => {
         const el = document.querySelector(selector);
         if (el === null) return;
@@ -3698,6 +4475,25 @@
           }
         });
       });
+
+    // A file left in a dialog's input from an earlier run fires no change,
+    // so the session still held the open project's File when the next run
+    // started, and the new project took that project's name and media while
+    // the engine sent the file in the input (#809). The input is read again
+    // when a transcribe button is pressed: capture phase, so before the
+    // engine's own click handler gives the busy signal. A file in the input
+    // wins at submit in every engine, so this follows what is being sent.
+    document.addEventListener('click', (e) => {
+      if (!(e.target instanceof Element)) return;
+      const submit = e.target.closest(SUBMIT_LABELS);
+      if (submit === null || submit.classList.contains('btn-disabled')) return;
+      const form = submit.closest('form');
+      const input = form !== null ? form.querySelector('input[type="file"]') : null;
+      if (input === null || !input.files || input.files.length !== 1) return;
+      if (session.mediaFile === input.files[0]) return;
+      session.mediaFile = input.files[0];
+      session.mediaFileFromUrl = null;
+    }, true);
 
     // Reconciliation trigger for link projects (§ 7.3): the URL doesn't need
     // CORS to play, so reachability can only be judged by the player itself.
@@ -3720,46 +4516,24 @@
     const originalSetInfo = window.setTranscriptionInfo;
     if (typeof originalSetInfo === 'function') {
       window.setTranscriptionInfo = function (info) {
+        // finishing off screen (#715): the report describes the transcription,
+        // and the session and the details panel describe the open project
+        if (transcriptionInBackground()) {
+          try { pendingProvenance = provenanceOf(info, pendingMediaName(pendingIdentity)); } catch (e) { /* best-effort */ }
+          return undefined;
+        }
         try {
-          session.provenance = {
-            engine: (info && info.service ? String(info.service) : '').toLowerCase(),
-            model: info && info.model ? String(info.model) : '',
-            transcribedAt: nowIso(),
-          };
-          // Optional fields (spec § 3.5, format 1.3) — persisted so the info
-          // modal's Time taken / Processing rows survive a reload (#457).
-          if (info && typeof info.seconds === 'number' && Number.isFinite(info.seconds)) {
-            session.provenance.seconds = Math.round(info.seconds * 10) / 10;
-          }
-          if (info && info.device) {
-            session.provenance.device = String(info.device);
-          }
-          // What was really run (#668), recorded at transcription whatever
-          // the settings say: TPME exists to "capture what can be known about
-          // a transcript at the time of creation … but which may not be
-          // capturable later", and a project transcribed with provenance
-          // files switched off must still be able to describe itself fully
-          // when they are switched on. Never a key or a token: the engines
-          // hand over parameters, not credentials.
-          if (info && info.modelId) session.provenance.modelId = String(info.modelId);
-          if (info && info.engineVersion) session.provenance.engineVersion = String(info.engineVersion);
-          if (info && info.runtime) session.provenance.runtime = String(info.runtime);
-          if (info && info.parameters !== undefined && info.parameters !== null) {
-            try { session.provenance.parameters = JSON.parse(JSON.stringify(info.parameters)); } catch (e) { /* not plain data */ }
-          }
-          {
-            // the file, or the address, that was transcribed — as it was named
-            const player = document.querySelector('#hyperplayer');
-            const src = player !== null ? player.src : '';
-            const named = session.mediaFile !== null && !(isLinkUrl(src) && session.mediaFileFromUrl !== src)
-              ? session.mediaFile.name : (isLinkUrl(src) ? src : '');
-            if (named) session.provenance.mediaFile = String(named);
-          }
+          const player = document.querySelector('#hyperplayer');
+          const src = player !== null ? player.src : '';
+          // the file, or the address, that was transcribed — as it was named
+          const named = session.mediaFile !== null && !(isLinkUrl(src) && session.mediaFileFromUrl !== src)
+            ? session.mediaFile.name : (isLinkUrl(src) ? src : '');
+          const reported = provenanceOf(info, named);
+          session.provenance = reported.provenance;
           session.provenanceAt = Date.now();
           // the engine's own code first — it is the DETECTED language when
           // the picker said "auto" — then the picker's label, read as a name
-          const tag = languageTag(info && info.languageCode) || languageTag(info && info.language);
-          session.language = tag || (info && info.language ? String(info.language) : session.language);
+          if (reported.language) session.language = reported.language;
         } catch (e) { /* provenance is best-effort */ }
         return originalSetInfo.apply(this, arguments);
       };
@@ -3769,7 +4543,7 @@
     // round trip REPLACES #hypertranscript, so direct element listeners died
     // after one switch and the autosave silently stopped. closest() finds the
     // current incarnation of each editable region.
-    const EDIT_SCOPE = '#hypertranscript, #caption-editor, #summary, #topics, #project-title';
+    const EDIT_SCOPE = '#hypertranscript, #captions-display, #summary, #topics, #project-title';
     document.addEventListener('input', (event) => {
       const t = event.target;
       if (t && t.closest && t.closest(EDIT_SCOPE) !== null) scheduleAutosave();
@@ -3788,9 +4562,17 @@
         scheduleAutosave();
       }
     });
-    // the strike-through toolbar mutates word styles without emitting input
-    const strikeBtn = document.querySelector('#strikethrough');
-    if (strikeBtn !== null) strikeBtn.addEventListener('click', scheduleAutosave);
+    // A strike changes word styles without an input event, so autosave follows
+    // the strike itself, whichever way it was made: the toolbar button, the
+    // selection bar or ⌘⇧X (#881). The button stands in only without the gateway.
+    if (window.transcriptGateway && typeof window.transcriptGateway.onAfterMutate === 'function') {
+      window.transcriptGateway.onAfterMutate((transaction) => {
+        if (transaction.origin === 'strike' && transaction.error === null) scheduleAutosave();
+      });
+    } else {
+      const strikeBtn = document.querySelector('#strikethrough');
+      if (strikeBtn !== null) strikeBtn.addEventListener('click', scheduleAutosave);
+    }
     document.addEventListener('hyperaudioGenerateCaptionsFromTranscript', () => {
       // the engine-driven caption pass during project birth is part of the
       // committed v0, not an edit — see birthInProgress
@@ -3938,8 +4720,12 @@
   const READ_ONLY_CONTROLS = [
     '#project-save-btn', '#strikethrough', '#replace-box', '#replace-actions button',
     '#show-speakers', '#show-timecodes', '#remove-gaps-enabled', '#remove-gaps-threshold',
-    '#remove-gaps-buffer', '#regenerate-btn', '#regenerate-float-btn',
-    '#captions-display input', '#captions-display button',
+    '#remove-gaps-buffer', '#regenerate-float-btn',
+    // a caption's text and times, and insert, merge and delete — not Play
+    // clip, the two cue buttons or the reading-rate badge, which only play
+    // or show something and change nothing about the project (#719)
+    '#captions-display input', '#captions-display textarea',
+    '#captions-display button:not(.play):not(.play-start):not(.play-end):not(.caption-rate)',
   ];
   // Idempotent by construction: it is called from setTranscriptBusy and from
   // every caption-editor rebuild, and an attribute written to the value it
@@ -4120,11 +4906,19 @@
     saveProject,     // silent OPFS commit (⌘S / the navbar button)
     exportProject,   // build + download a portable .hyperaudio
     buildFlattenedProjectBlob, // #455: fresh container around a rendered export (media-export modal)
-    // export naming and any future UI read the title through here
-    getProjectTitle: () => session.title || (session.mediaFile !== null ? session.mediaFile.name : '') || '',
+    // export naming and any future UI read the title through here. With no
+    // project open there is no title: the media's name stands in for a
+    // PROJECT's missing title, not for a missing project (#563).
+    getProjectTitle: () => (session.active ? projectDisplayTitle() : ''),
     // the language the engine reported, or the project file carries ('' when
     // unknown) — caption generation picks its abbreviations by it (#662)
     getProjectLanguage: () => languageTag(session.language),
+    // the same reader for an engine's answer: a code in any spelling or a
+    // language name becomes a tag, anything else '' (#777)
+    languageTag,
+    // a host's URL for a chosen media file, or null: the import dialogs ask
+    // before making a blob URL
+    hostMediaUrl,
     // Transcript provenance (#668, js/tpme.js). The project's provenance as
     // recorded, and the part of it TPME owns: { mediaId, reviewLevel,
     // entries } — an identifier, a judgement, and any chain imported with the
@@ -4214,6 +5008,11 @@
       setStarred: setProjectStarred,
       duplicate: duplicateProject,
       remove: deleteProject,
+      // Retranscribe (#677): the open project's transcript is replaced by the
+      // transcription started next, from the dialog the caller then opens.
+      // retranscribe(id, { committed: true }) for a caller that starts the
+      // engine itself, with no submit button of the editor's (#768)
+      retranscribe: armRetranscribe,
       pendingTranscription: pendingTranscriptionInfo,
       openPendingTranscription: switchToPendingTranscription,
     },

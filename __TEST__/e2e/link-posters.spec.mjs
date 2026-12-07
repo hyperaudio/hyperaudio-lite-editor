@@ -120,6 +120,38 @@ test('a link video whose server refuses stores nothing, is known as video, wears
   expect(worn.attributePresent).toBe(true);
 });
 
+// #833: a transcription whose frames cannot be read showed the previous
+// video's frozen frame for its whole length. This harness CAN read the live
+// player's frames, so reading is refused from the moment the new medium
+// starts loading, after the outgoing frame has been frozen, as a real
+// cross-origin source would refuse it.
+test('a transcription whose frames cannot be read shows black at its own size, not the previous video', async ({ page }) => {
+  await transcribe(page, OPEN_URL, 'Open');
+  await expect.poll(async () => (await state(page)).stored, { timeout: 15000 }).toBe(true);
+  const seen = await page.evaluate(async (url) => {
+    const v = document.getElementById('hyperplayer');
+    const real = HTMLCanvasElement.prototype.toDataURL;
+    let refuse = false;
+    HTMLCanvasElement.prototype.toDataURL = function (...args) {
+      if (refuse) throw new DOMException('tainted', 'SecurityError');
+      return real.apply(this, args);
+    };
+    v.addEventListener('loadstart', () => { refuse = true; }, { once: true });
+    const outgoing = v.getAttribute('poster');
+    document.querySelector('#hypertranscript').innerHTML = '<div>Transcribing….</div>';
+    v.src = url;
+    window.setTranscriptBusy(true);
+    await new Promise((r) => v.addEventListener('loadeddata', r, { once: true }));
+    await new Promise((r) => setTimeout(r, 300));
+    const poster = v.getAttribute('poster') || '';
+    window.setTranscriptBusy(false);
+    return { outgoingShown: poster === outgoing || poster.startsWith('data:image/jpeg'), svg: decodeURIComponent(poster), w: v.videoWidth, h: v.videoHeight };
+  }, CLOSED_URL);
+  expect(seen.outgoingShown).toBe(false);
+  expect(seen.svg).toContain(`width="${seen.w}" height="${seen.h}"`);
+  expect(seen.svg).toContain('fill="#000"');
+});
+
 test('a link audio draws as a soundwave, as before', async ({ page }) => {
   await transcribe(page, AUDIO_URL, 'Audio');
   await expect.poll(async () => (await state(page)).glyphOf, { timeout: 15000 }).toBe('talk.mp3');

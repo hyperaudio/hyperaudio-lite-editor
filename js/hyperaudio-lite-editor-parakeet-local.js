@@ -1,17 +1,36 @@
 /**
  * hyperaudio-lite-editor-parakeet-local.js
  * (C) The Hyperaudio Project
- * @version 1.3.24 — last changed in release 1.3.24
- * @license MIT
+ * @version 1.3.59 — last changed in release 1.3.59
+ * @license AGPL-3.0-only
  */
+
+// The models this engine offers (#785), in the order the Model select lists
+// them. `value` is the id the worker knows (MODEL_SETS in parakeet.worker.js),
+// `modelId` the export it downloads, recorded in the project's provenance
+// (#668), and `repo` the start of every URL in that export, which is how a
+// cache entry is told to belong to this model. Ultra (moondream/parakeet-ultra)
+// is a further-trained v3 with the same architecture and tokenizer, and the
+// two stay side by side.
+const PARAKEET_MODELS = [
+  { value: "parakeet-tdt-0.6b-v3", label: "Parakeet TDT 0.6B v3", modelId: "istupakov/parakeet-tdt-0.6b-v3-onnx",
+    storeLabel: "Parakeet TDT 0.6B v3 · multilingual", repos: ["istupakov/parakeet-tdt-0.6b-v3-onnx", "ako101/parakeet-tdt-0.6b-v3-sherpa-onnx-fp16"] },
+  { value: "parakeet-tdt-0.6b-v3-ultra", label: "Parakeet TDT 0.6B Ultra", modelId: "Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx",
+    storeLabel: "Parakeet TDT 0.6B Ultra · multilingual", repos: ["Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx"] },
+];
 
 // Where this engine keeps its downloaded models (#615), so Settings can size
 // and remove them without knowing any engine. Must match CACHE_NAME in
 // parakeet.worker.js, which owns the entries (and their length sidecars).
+// Each cached file is labelled by the model whose repository served it, so
+// Settings lists v3 and Ultra on their own and removes one without the other.
 (window.HyperaudioModelStores = window.HyperaudioModelStores || []).push({
   engine: 'Parakeet',
   cacheName: 'parakeet-models-v1',
-  label: () => 'Parakeet TDT 0.6B v3 · multilingual',   // the one model this engine ships
+  label: (url) => {
+    const owner = PARAKEET_MODELS.find((m) => m.repos.some((repo) => String(url).indexOf('https://huggingface.co/' + repo + '/') === 0));
+    return owner ? owner.storeLabel : PARAKEET_MODELS[0].storeLabel;
+  },
 });
 
 class ParakeetLocalService extends HTMLElement {
@@ -54,6 +73,9 @@ class ParakeetLocalService extends HTMLElement {
 
 customElements.define('client-parakeet-service', ParakeetLocalService);
 
+// seconds of nothing after a sentence end before Parakeet's decoder is reset (#671)
+const BLANK_RESET_SECONDS = 2;
+
 function loadParakeetClient(modal, workerBaseUrl) {
 
   console.log("loading parakeet local client");
@@ -64,13 +86,28 @@ function loadParakeetClient(modal, workerBaseUrl) {
   const mediaUrlInput = document.getElementById("parakeet-media");
   const formSubmitBtn = document.getElementById("parakeet-form-submit-btn");
   const deviceLabel = document.getElementById("parakeet-device");
+  const modelSelect = document.getElementById("parakeet-model");
   const videoPlayer = document.getElementById("hyperplayer");
+
+  // the Model select (#785), filled here so the template carries no model
+  // names; transcribe-prefs.js remembers the choice across sessions
+  if (modelSelect !== null) {
+    modelSelect.innerHTML = "";
+    PARAKEET_MODELS.forEach((m) => {
+      const option = document.createElement("option");
+      option.value = m.value;
+      option.textContent = m.label;
+      modelSelect.appendChild(option);
+    });
+    modelSelect.value = PARAKEET_MODELS[0].value;
+  }
+  const chosenModel = () => PARAKEET_MODELS.find((m) => modelSelect !== null && m.value === modelSelect.value) || PARAKEET_MODELS[0];
 
   if (workerBaseUrl === undefined || workerBaseUrl === null) {
     workerBaseUrl = "./";
   }
 
-  const parakeetWorkerPath = workerBaseUrl + "js/parakeet.worker.js?v=1.3.23";
+  const parakeetWorkerPath = workerBaseUrl + "js/parakeet.worker.js?v=1.3.46";
 
   // On Chrome (Chromium) Parakeet runs fp16 on the GPU (WebGPU) – fast, and the
   // default. Firefox's WebGPU underperforms here and Safari's can exhaust memory
@@ -225,7 +262,13 @@ function loadParakeetClient(modal, workerBaseUrl) {
             if (pendingInfo !== null && typeof setTranscriptionInfo === "function") {
               setTranscriptionInfo({ ...pendingInfo, device: lastDeviceLabel, seconds: data.output.seconds });
             }
-            videoPlayer.currentTime = 0;
+            // the player is another project's when this finishes off screen (#715)
+            if (!(typeof window.hyperaudioTranscriptionInBackground === 'function' && window.hyperaudioTranscriptionInBackground())) {
+              // back to the start, only when it has left it: a move to where it already
+              // is still counts as a seek, and after a seek a video shows its current
+              // frame, often black, instead of its poster (#828)
+              if (videoPlayer.currentTime !== 0) videoPlayer.currentTime = 0;
+            }
             parakeetParseData(data.output);
           });
           break;
@@ -237,7 +280,7 @@ function loadParakeetClient(modal, workerBaseUrl) {
           break;
         case "error":
           scheduleWorkerRetirement();
-          handleError(data.message);
+          handleError(data.message, data.stage);
           break;
       }
     };
@@ -334,20 +377,45 @@ function loadParakeetClient(modal, workerBaseUrl) {
     }
   }
 
+  // each step has its own clock (#838): the time shown while transcribing
+  // used to include the model download, which on a first run can take
+  // minutes. A step is the message up to its "…", so a percentage that moves
+  // keeps the clock running.
+  const stepOf = (message) => String(message).split("…")[0];
   function updateLoadingMessage(message) {
+    if (stepOf(message) !== stepOf(progressMessage)) progressStart = Date.now();
     progressMessage = message;
     renderLoadingMessage();
   }
 
-  function handleError(message) {
+  // The advice fits the step that failed (#763): the media could not be read
+  // (the message says why), the model could not be downloaded (the files come
+  // from Hugging Face on first use, and a refused or lost connection shows as
+  // "Failed to fetch"), the model could not be loaded, or inference failed.
+  function adviceFor(stage, message) {
+    if (stage === "media") return "";
+    if (stage === "load") {
+      return /fetch|network|HTTP|status/i.test(String(message || ""))
+        ? "The model could not be downloaded. Check your connection and try again later."
+        : "The model could not be loaded. Reload the page and try again.";
+    }
+    return "Reload the page and try again.";
+  }
+
+  function handleError(message, stage) {
     stopProgressClock();
     if (typeof setTranscriptBusy === "function") {
       setTranscriptBusy(false);
     }
     console.error("Parakeet error: " + message);
-    const detail = message ? '<br/><span style="font-size:80%; opacity:0.7">'+String(message).slice(0, 200)+'</span>' : '';
+    const advice = adviceFor(stage, message);
+    // the error's own words, as text: a message can carry text from a file or
+    // a playlist, and is never markup
+    const detailText = String(message).slice(0, 200)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const detail = message ? '<br/><span style="font-size:80%; opacity:0.7">'+detailText+'</span>' : '';
     showTranscriptNotice(
-      '<div class="vertically-centre"><img src="'+errorSvg+'" width="50" alt="error" style="margin: auto; display: block;"><br/><center>Sorry.<br/>Transcription failed.<br/>Reload the page and try again.'+detail+'</center></div>');
+      '<div class="vertically-centre"><img src="'+errorSvg+'" width="50" alt="error" style="margin: auto; display: block;"><br/><center>Sorry.<br/>Transcription failed.'+(advice ? '<br/>' + advice : '')+detail+'</center></div>');
   }
 
   async function handleFormSubmission() {
@@ -366,13 +434,14 @@ function loadParakeetClient(modal, workerBaseUrl) {
     // a file takes precedence; otherwise transcribe from the URL (HLS or plain)
     const useUrl = (file === undefined || file === null) && mediaUrl !== "";
 
+    const model = chosenModel();
     pendingInfo = {
       service: "Parakeet (local, in your browser)",
-      model: "Parakeet TDT 0.6B v3 (multilingual)",
+      model: `${model.label} (multilingual)`,
       language: "Auto-detect",
       // what was really run (#668): the ONNX export the worker downloads, and
       // the runtime it runs under; a unit test holds these to the worker's
-      modelId: "istupakov/parakeet-tdt-0.6b-v3-onnx",
+      modelId: model.modelId,
       parameters: {},
       runtime: "onnxruntime-web",
       engineVersion: "1.26.0",
@@ -380,20 +449,30 @@ function loadParakeetClient(modal, workerBaseUrl) {
 
     if (!useUrl) {
       videoPlayer.src = URL.createObjectURL(file);
+    } else {
+      // The URL goes on the player NOW, before the busy signal, as the cloud
+      // engines do (#643): the save module captures what is being transcribed
+      // at that signal. With the previous project's media still on the player,
+      // the new project was named after that media and saved with its file.
+      // readAudioFromUrl attaches the URL properly once it is classified
+      // (plain or HLS), so playback and click-to-seek are as before.
+      if (typeof detachHls === "function") detachHls(videoPlayer);
+      videoPlayer.src = mediaUrl;
     }
-    // for a URL, playback is set up inside readAudioFromUrl once the source is
-    // classified (HLS vs plain), so click-to-seek works after transcription.
 
     if (document.querySelector('#transcribe-dialog') !== null){
       document.querySelector('#transcribe-dialog').close();
     }
 
     const loadingMessageContainer = document.getElementById("hypertranscript");
-    showTranscriptNotice('<div class="vertically-centre"><center class="transcribing-msg">Preparing model…</center><br/><img src="'+transcribingSvg+'" width="50" alt="transcribing" style="margin: auto; display: block;"></div>');
+    // the URL is read before the model is touched, and a host that is slow or
+    // dead holds this step (#762): the notice says which step it is
+    const firstStep = useUrl ? "Reading the media from the URL…" : "Preparing model…";
+    showTranscriptNotice('<div class="vertically-centre"><center class="transcribing-msg">' + firstStep + '</center><br/><img src="'+transcribingSvg+'" width="50" alt="transcribing" style="margin: auto; display: block;"></div>');
     if (typeof setTranscriptBusy === "function") {
       setTranscriptBusy(true);
     }
-    progressMessage = "Preparing model…";
+    progressMessage = firstStep;
     startProgressClock();
 
     let audio;
@@ -405,7 +484,7 @@ function loadParakeetClient(modal, workerBaseUrl) {
         : await decodeToMono16k(file);
     } catch (e) {
       console.error(e);
-      handleError(useUrl ? (e.message || "Could not load audio from the URL.") : "Could not decode the media file.");
+      handleError(useUrl ? (e.message || "Could not load audio from the URL.") : "Could not decode the media file.", "media");
       return;
     }
 
@@ -414,46 +493,35 @@ function loadParakeetClient(modal, workerBaseUrl) {
     const forceGpu = gpuOptIn !== null && gpuOptIn.checked;
 
     // transfer the buffer rather than copying it
-    webWorker.postMessage({ type: "INFERENCE_REQUEST", audio, forceGpu }, [audio.buffer]);
+    // After a sentence-final word the decoder can stay stuck emitting nothing,
+    // and drop a whole stretch of quieter speech that follows (#671). So it is
+    // reset to its starting state after 2 s of nothing following a sentence
+    // end. Tested on the recording that showed it: 2 s recovers the lost
+    // stretch with no side effects, 1 s starts transcribing faint background
+    // speech. localStorage.parakeetBlankReset overrides the 2 s, for testing
+    // ("0" turns the reset off). The full fix, short windows each decoded
+    // from a fresh state as FluidAudio does, is its own piece of work.
+    let blankResetSeconds = BLANK_RESET_SECONDS;
+    try {
+      const override = localStorage.getItem("parakeetBlankReset");
+      if (override !== null) blankResetSeconds = Number(override) || 0;
+    } catch (e) { /* no storage */ }
+    if (blankResetSeconds !== BLANK_RESET_SECONDS) console.log(`Parakeet: decoder reset after ${blankResetSeconds}s of blanks following a sentence end (overridden; default ${BLANK_RESET_SECONDS}s)`);
+    webWorker.postMessage({ type: "INFERENCE_REQUEST", audio, forceGpu, blankResetSeconds, model: model.value }, [audio.buffer]);
   }
 }
 
-// Build the editor's word-span HTML from { words: [{ word, start, end }] }.
-// Adapted from the cloud Parakeet module (#307): local transcription has no
-// diarization, so there are no speaker spans and no VTT language label.
+// The transcript on the page from the worker's { words: [{ word, start, end }] }:
+// the same converter as the endpoint, js/converters/parakeet.js (#751). Local
+// transcription has no diarization and no VTT language label.
 function parakeetParseData(json) {
+  const converted = window.HyperaudioConverters.parakeet(json);
+  const hyperTranscript = jsonToHTML({ words: converted.words, paragraphs: converted.paragraphs });
 
-  const maxWordsInPara = 100;
-  const significantGapInSeconds = 4.0;
-
-  const wordData = json.words;
-  const ms = (s) => Math.round(s * 1000);
-
-  let hyperTranscript = "<article>\n <section>\n  <p>\n   ";
-  let previousElementEnd = 0;
-  let wordsInPara = 0;
-
-  wordData.forEach((element, index) => {
-    const currentWord = element.word;
-    wordsInPara++;
-
-    // split into a new paragraph on a significant silence gap after sentence-end
-    if (previousElementEnd !== 0 && (element.start - previousElementEnd) > significantGapInSeconds || wordsInPara > maxWordsInPara) {
-      const previousWord = wordData[index - 1].word;
-      const previousWordLastChar = previousWord.charAt(previousWord.length - 1);
-      if (previousWordLastChar === "." || previousWordLastChar === "?" || previousWordLastChar === "!") {
-        hyperTranscript += "\n  </p>\n  <p>\n   ";
-        wordsInPara = 0;
-      }
-    }
-
-    hyperTranscript += `<span data-m='${ms(element.start)}' data-d='${ms(element.end - element.start)}'>${currentWord} </span>`;
-    previousElementEnd = element.end;
-  });
-
-  hyperTranscript += "\n </p> \n </section>\n</article>\n ";
-  hyperTranscript = hyperTranscript.replace(/<p>\s*<\/p>\s*/g, '');
-
+  // finished while another project is open: it goes to Recents, and the screen stays where it is (#715)
+  if (typeof window.hyperaudioKeepTranscription === 'function' && window.hyperaudioKeepTranscription({ html: hyperTranscript })) {
+    return;
+  }
   document.querySelector("#hypertranscript").innerHTML = hyperTranscript;
   document.querySelector('#download-html').setAttribute('href', 'data:text/html,' + encodeURIComponent(hyperTranscript));
 
