@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--  (C) The Hyperaudio Project. AGPL 3.0 @license: https://www.gnu.org/licenses/agpl-3.0.en.html -->
-<!--  Hyperaudio Lite Editor - PDS talk viewer (#624) - Version 1.3.62 (last changed in release 1.3.62) -->
+<!--  Hyperaudio Lite Editor - PDS talk viewer (#624) - Version 1.3.63 (last changed in release 1.3.63) -->
 <!--
   A static viewer for a talk published to an AT Protocol repository
   (tv.ionosphere / pub.layers records, as the editor's Publish writes them).
@@ -127,9 +127,8 @@
       // The captions (#899): the ones published with the talk, which keep any
       // hand edits, or else captions made from the transcript with the
       // editor's default line lengths, for talks published without them.
-      async function showCaptions(talk) {
+      async function showCaptions(talk, attached) {
         const player = byId('hyperplayer');
-        const track = byId('hyperplayer-vtt');
         const published = (talk.captions || [])[0];
         let vtt = null;
         if (published) {
@@ -139,14 +138,23 @@
             if (/-->/.test(text)) vtt = text;
           } catch (e) { /* made from the transcript below */ }
         }
+        // Once the media is attached, on a fresh track element. hls.js
+        // attaching a stream left the existing track in its error state, and
+        // a track in that state never loads its captions (#901).
+        await attached;
+        const old = byId('hyperplayer-vtt');
+        const track = document.createElement('track');
+        track.id = 'hyperplayer-vtt';
+        track.kind = 'captions';
+        track.label = 'Captions';
+        old.replaceWith(track);
         if (vtt !== null) {
           if (published.lang && published.lang !== 'und') track.srclang = published.lang;
           track.src = 'data:text/vtt,' + encodeURIComponent(vtt);
         } else {
-          track.removeAttribute('srclang');
           caption().init('hypertranscript', 'hyperplayer', '32', '21', 'Captions');
         }
-        if (player.textTracks[0]) player.textTracks[0].mode = 'showing';
+        track.track.mode = 'showing';
         window.viewerCaptions = vtt !== null ? 'published' : 'made';
       }
 
@@ -174,6 +182,7 @@
         show('meta', true);
 
         const player = byId('hyperplayer');
+        let attached = Promise.resolve();
         // ?media= first, so a better source can be tried without publishing
         // again (#901), then the talk's own media
         const mediaUrl = mediaParam || (talk.media && talk.media.url) || '';
@@ -185,9 +194,10 @@
           // be sought as far as it has loaded in Chrome (#901). Whether it's
           // HLS is decided from the address, so a plain file isn't fetched to
           // find out.
-          // Not awaited: the transcript needn't wait for hls.js to load.
+          // Not awaited here: the transcript needn't wait for hls.js to load.
+          // The captions do, below.
           status.textContent = '';
-          attachMediaPlayback(player, mediaUrl, isHlsUrl(mediaUrl)).catch((err) => {
+          attached = attachMediaPlayback(player, mediaUrl, isHlsUrl(mediaUrl)).catch((err) => {
             status.textContent = 'This media can\u2019t be played here: ' + (err && err.message ? err.message : String(err));
           });
           show('hyperplayer', true);
@@ -200,7 +210,7 @@
         if (instance !== null && typeof instance.destroy === 'function') instance.destroy();
         instance = new HyperaudioLite({ transcript: 'hypertranscript', player: 'hyperplayer', playOnClick: true });
         window.viewerInstance = instance;
-        if (mediaUrl) await showCaptions(talk);
+        if (mediaUrl) await showCaptions(talk, attached);
       }
 
       // Audio or video from the media itself, once its metadata is in. A
