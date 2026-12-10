@@ -1,7 +1,7 @@
 /**
  * hls-source.js
  * (C) The Hyperaudio Project
- * @version 1.3.59 — last changed in release 1.3.59
+ * @version 1.3.63 — last changed in release 1.3.63
  * @license AGPL-3.0-only
  *
  * Transcribe from a remote media URL — including HLS VOD (.m3u8) — by resolving
@@ -231,6 +231,7 @@ function pickAudioRenditionUrl(manifestText, baseUrl) {
 
 // Tear down any hls.js instance previously attached to this media element.
 function detachHls(videoEl) {
+  if (videoEl) delete videoEl.dataset.hlsSource;
   if (videoEl && videoEl._hls) {
     try { videoEl._hls.destroy(); } catch (e) { /* already gone */ }
     videoEl._hls = null;
@@ -279,6 +280,11 @@ async function attachMediaPlayback(videoEl, url, isHls) {
     });
     hls.loadSource(url);
     hls.attachMedia(videoEl);
+    // The blob: address hls.js has just given the player (on the element in
+    // Chromium, on a <source> child in WebKit), so a reader can tell the
+    // stream is still what's playing, and use its own address (#903).
+    const source = videoEl.querySelector('source');
+    videoEl.dataset.hlsSource = videoEl.getAttribute('src') || (source && source.src) || '';
   } else if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
     videoEl.src = url; // Safari native HLS
   } else {
