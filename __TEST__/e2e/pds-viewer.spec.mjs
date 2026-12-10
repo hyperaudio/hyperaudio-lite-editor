@@ -156,7 +156,12 @@ async function serveHls(page, base) {
 }
 
 test('an HLS stream plays, and a word click jumps to its time (#901)', async ({ page }) => {
-  const talkUri = await mockRepo(page, { url: 'https://media.example/stream/playlist.m3u8' });
+  // published captions, which arrive before hls.js has loaded, as they do
+  // from a real PDS
+  const talkUri = await mockRepo(page, { url: 'https://media.example/stream/playlist.m3u8' },
+    [{ lang: 'en', file: { $type: 'blob', ref: { $link: 'bafkreicaptionsfile' }, mimeType: 'text/vtt', size: PUBLISHED_VTT.length } }]);
+  await page.route(PDS + '/xrpc/com.atproto.sync.getBlob*', (route) => route.fulfill({ body: PUBLISHED_VTT, contentType: 'text/vtt' }));
+  await page.route('**/js/vendor/hls-1.6.16.js', async (route) => { await new Promise((r) => setTimeout(r, 500)); route.continue(); });
   await serveHls(page, 'https://media.example/stream');
   await page.goto('/viewer/?talk=' + encodeURIComponent(talkUri));
   const player = page.locator('#hyperplayer');
@@ -166,8 +171,13 @@ test('an HLS stream plays, and a word click jumps to its time (#901)', async ({ 
   await page.locator('#hypertranscript span[data-m]', { hasText: 'Second' }).click();
   await expect.poll(() => player.evaluate((v) => v.currentTime), { timeout: 10000 }).toBeGreaterThanOrEqual(3.9);
   expect(await player.evaluate((v) => v.currentTime)).toBeLessThan(6);
-  // and the captions are still there
+  // and the captions load into the track and show (hls.js attaching to the
+  // video had left the track in its error state, with no cues)
   expect(await trackText(page)).toContain('-->');
+  await expect.poll(() => player.evaluate((v) => {
+    const t = v.textTracks[0];
+    return [document.getElementById('hyperplayer-vtt').readyState, t.mode, t.cues ? t.cues.length > 0 : false];
+  }), { timeout: 10000 }).toEqual([2, 'showing', true]);
 });
 
 test('?media= takes priority over the talk\'s own media (#901)', async ({ page }) => {
