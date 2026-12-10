@@ -229,6 +229,29 @@ function pickAudioRenditionUrl(manifestText, baseUrl) {
   }
 }
 
+// A multivariant playlist (#EXT-X-STREAM-INF) with no audio-only rendition
+// lists the stream's versions, each with the sound muxed in, as a Bluesky
+// video's does (#904). The sound is the same in each, so take the one with the
+// lowest bandwidth: the least to download. Null when the playlist lists none.
+function pickLowestVariantUrl(manifestText, baseUrl) {
+  const lines = String(manifestText).split(/\r?\n/).map((l) => l.trim());
+  let best = null;
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^#EXT-X-STREAM-INF:/i.test(lines[i])) continue;
+    const bandwidth = Number((lines[i].match(/[:,]BANDWIDTH=(\d+)/i) || [])[1]) || Infinity;
+    let j = i + 1;
+    while (j < lines.length && (lines[j] === '' || lines[j].startsWith('#'))) j++;
+    if (j >= lines.length) break;
+    if (best === null || bandwidth < best.bandwidth) best = { bandwidth, uri: lines[j] };
+  }
+  if (best === null) return null;
+  try {
+    return new URL(best.uri, baseUrl).href;
+  } catch (e) {
+    return null;
+  }
+}
+
 // Tear down any hls.js instance previously attached to this media element.
 function detachHls(videoEl) {
   if (videoEl) delete videoEl.dataset.hlsSource;
@@ -516,7 +539,7 @@ async function readAudioFromHls(url, onProgress) {
   // Prefer an audio-only rendition (skip a possibly huge video variant).
   let playlistUrl = url;
   let playlistText = await fetchTextResource(url);
-  const audioUrl = pickAudioRenditionUrl(playlistText, url);
+  const audioUrl = pickAudioRenditionUrl(playlistText, url) || pickLowestVariantUrl(playlistText, url);
   if (audioUrl) {
     playlistUrl = audioUrl;
     playlistText = await fetchTextResource(audioUrl);
@@ -560,6 +583,12 @@ async function readAudioFromHls(url, onProgress) {
     offset += part.byteLength;
   }
 
+  // MPEG-TS segments (each packet starts with the sync byte 0x47) join into
+  // one TS stream, which mediabunny reads as it does a file (#904). Anything
+  // else is taken as fragmented MP4.
+  if (!initSegment && merged.length > 188 && merged[0] === 0x47 && merged[188] === 0x47) {
+    return decodeAudioOnlyFromBuffer(merged.buffer);
+  }
   return decodeFragmentedMp4ToMono16k(merged.buffer);
 }
 
@@ -735,6 +764,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     isHlsUrl,
     parseMediaPlaylist,
+    pickLowestVariantUrl,
     classifyMediaUrl
   };
 }

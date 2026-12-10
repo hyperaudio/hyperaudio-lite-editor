@@ -1,7 +1,7 @@
 /**
  * audio-source.js
  * (C) The Hyperaudio Project
- * @version 1.3.44 — last changed in release 1.3.44
+ * @version 1.3.63 — last changed in release 1.3.63
  * @license AGPL-3.0-only
  *
  * Shared audio-decode helper for the local transcription engines.
@@ -108,7 +108,23 @@ function pcmFromWav(buffer) {
  */
 async function decodeAudioOnlyFromUrl(url, onProgress) {
   const mb = await loadAudioMediabunny();
-  const input = new mb.Input({ source: new mb.UrlSource(url), formats: mb.ALL_FORMATS });
+  return decodeAudioOnly(mb, new mb.UrlSource(url), onProgress);
+}
+
+/**
+ * The same, from bytes already fetched – an HLS stream's MPEG-TS segments,
+ * joined (#904), which decodeAudioData can't read.
+ *
+ * @param {ArrayBuffer} buffer
+ * @returns {Promise<Float32Array>}
+ */
+async function decodeAudioOnlyFromBuffer(buffer) {
+  const mb = await loadAudioMediabunny();
+  return decodeAudioOnly(mb, new mb.BufferSource(buffer));
+}
+
+async function decodeAudioOnly(mb, source, onProgress) {
+  const input = new mb.Input({ source, formats: mb.ALL_FORMATS });
   const track = await input.getPrimaryAudioTrack();
   if (!track) throw new Error('The media has no audio track.');
 
