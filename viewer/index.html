@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--  (C) The Hyperaudio Project. AGPL 3.0 @license: https://www.gnu.org/licenses/agpl-3.0.en.html -->
-<!--  Hyperaudio Lite Editor - PDS talk viewer (#624) - Version 1.3.53 (last changed in release 1.3.53) -->
+<!--  Hyperaudio Lite Editor - PDS talk viewer (#624) - Version 1.3.61 (last changed in release 1.3.61) -->
 <!--
   A static viewer for a talk published to an AT Protocol repository
   (tv.ionosphere / pub.layers records, as the editor's Publish writes them).
@@ -141,8 +141,8 @@
         const player = byId('hyperplayer');
         const mediaUrl = (talk.media && talk.media.url) || mediaParam || '';
         if (mediaUrl) {
+          player.classList.remove('audio-only');
           player.src = mediaUrl;
-          if (talk.media && /^audio\//.test(talk.media.mimeType || '')) player.classList.add('audio-only');
           show('hyperplayer', true);
           status.textContent = '';
         } else {
@@ -155,6 +155,13 @@
         instance = new HyperaudioLite({ transcript: 'hypertranscript', player: 'hyperplayer', playOnClick: true });
         window.viewerInstance = instance;
       }
+
+      // Audio or video from the media itself, once its metadata is in. A
+      // talk's recorded mimeType can't be trusted: the editor recorded
+      // audio/mpeg for videos too.
+      byId('hyperplayer').addEventListener('loadedmetadata', (e) => {
+        e.target.classList.toggle('audio-only', e.target.videoWidth === 0);
+      });
 
       byId('ask-form').addEventListener('submit', (e) => {
         e.preventDefault();
