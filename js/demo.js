@@ -15,8 +15,8 @@
  *    closed demo tabs are removed on the next load (a Web Lock tells open
  *    tabs from closed ones), so two demo tabs never clear each other's.
  *    localStorage is held in memory for the same reasons.
- *  - Two example projects, opened into that library on every load: the first
- *    is the one on screen, the other waits in Recents. No intro project.
+ *  - Example projects, opened into that library on every load: the first is
+ *    the one on screen, the others wait in Recents. No intro project.
  *  - A trimmed interface: no File menu (so no transcription, import, exports
  *    or downloads). NEW and Export media stay, so the demo shows what the
  *    editor can do, and say so when clicked: "not available in this demo".
@@ -36,9 +36,11 @@ window.HyperaudioTourConfig = {
 
 (function () {
   // The example projects, relative to index.html. The first opens on load.
+  // Give a changed project a new file name, so browsers fetch it fresh.
   const EXAMPLES = [
-    'demo-examples/example-1.hyperaudio',
-    'demo-examples/example-2.hyperaudio',
+    'demo-examples/teon-brooks.hyperaudio',
+    'demo-examples/glider-conversation.hyperaudio',
+    'demo-examples/bbc-now-and-next.hyperaudio',
   ];
   // How long the page may wait for the examples before showing what it has.
   const EXAMPLES_TIMEOUT_MS = 15000;
