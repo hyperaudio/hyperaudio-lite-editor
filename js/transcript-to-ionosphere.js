@@ -1,5 +1,5 @@
 /*! (C) The Hyperaudio Project. AGPL 3.0 @license: https://www.gnu.org/licenses/agpl-3.0.en.html */
-/*! Hyperaudio Lite Editor - ionosphere (AT Protocol) transcript export. @version 1.3.58 — last changed in release 1.3.58 */
+/*! Hyperaudio Lite Editor - ionosphere (AT Protocol) transcript export. @version 1.3.61 — last changed in release 1.3.61 */
 
 // Self-contained, modular export feature. To remove it entirely: delete this
 // file and ionosphere-reader.js, their <script> tags in index.html, and the
@@ -275,8 +275,8 @@
     if (!/^https?:\/\//.test(src)) return null;
     const media = { url: src };
     if (Number.isFinite(player.duration) && player.duration > 0) media.durationMs = Math.round(player.duration * 1000);
-    const type = player.getAttribute('type');
-    if (type) media.mimeType = type;
+    // No mimeType: the player's type attribute is the demo audio's and isn't
+    // changed when other media is loaded, so it labelled videos as audio.
     return media;
   }
   const WRITES_PER_CALL = 200;                              // applyWrites' limit

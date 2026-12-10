@@ -103,7 +103,7 @@ test('publishes the record set to the resolved PDS under the real did, talk last
   // …and the expression points at it, one hop
   const mediaRec = body.writes[0];
   expect(mediaRec.value.url).toBe('https://lab.hyperaud.io/audio/HLEintroAudio.mp3');
-  expect(mediaRec.value.mimeType).toBe('audio/mpeg');
+  expect(mediaRec.value.mimeType).toBeUndefined();   // the player's type attribute is stale, so none is recorded
   expect(body.writes[1].value.mediaRef).toBe('at://' + DID + '/io.hyperaud.media/' + mediaRec.rkey);
   expect(mediaRec.rkey).toBe(body.writes[6].rkey + '-media');
 

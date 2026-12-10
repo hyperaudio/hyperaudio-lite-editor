@@ -73,3 +73,23 @@ test('with no talk it asks for one; a bad URI is reported and the form stays', a
   expect(await page.evaluate(() => document.getElementById('ask').hidden)).toBe(false);
   expect(await page.evaluate(() => new URL(location.href).searchParams.get('talk'))).toContain('3mvi999nothere');
 });
+
+// A published video played as a 54px audio bar: the editor recorded the demo
+// audio's audio/mpeg for every talk. The viewer now goes by the media itself.
+for (const [name, file, type, audio] of [
+  ['a video recorded as audio/mpeg plays as video', '__TEST__/fixtures/video-640x360.mp4', 'video/mp4', false],
+  ['audio plays as an audio bar', 'test/test.mp3', 'audio/mpeg', true],
+]) {
+  test(name, async ({ page }) => {
+    const talkUri = await mockRepo(page, { url: 'https://media.example/talk', mimeType: 'audio/mpeg' });
+    await page.route('https://media.example/talk', (route) => route.fulfill({ path: file, contentType: type }));
+    await page.goto('/viewer/?talk=' + encodeURIComponent(talkUri));
+    const player = page.locator('#hyperplayer');
+    await expect.poll(() => player.evaluate((v) => v.readyState)).toBeGreaterThan(0);
+    if (audio) await expect(player).toHaveClass(/audio-only/);
+    else await expect(player).not.toHaveClass(/audio-only/);
+    const height = (await player.boundingBox()).height;
+    if (audio) expect(height).toBeLessThanOrEqual(54);
+    else expect(height).toBeGreaterThan(100);
+  });
+}
