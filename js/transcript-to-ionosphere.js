@@ -1,5 +1,5 @@
 /*! (C) The Hyperaudio Project. AGPL 3.0 @license: https://www.gnu.org/licenses/agpl-3.0.en.html */
-/*! Hyperaudio Lite Editor - ionosphere (AT Protocol) transcript export. @version 1.3.61 — last changed in release 1.3.61 */
+/*! Hyperaudio Lite Editor - ionosphere (AT Protocol) transcript export. @version 1.3.63 — last changed in release 1.3.63 */
 
 // Self-contained, modular export feature. To remove it entirely: delete this
 // file and ionosphere-reader.js, their <script> tags in index.html, and the
@@ -289,7 +289,13 @@
   function currentMedia() {
     const player = document.getElementById('hyperplayer');
     if (player === null) return null;
-    const src = player.currentSrc || player.src || '';
+    let src = player.currentSrc || player.src || '';
+    // An HLS stream played through hls.js leaves a blob: address on the
+    // player, so the stream's own address comes from hls.js – but only while
+    // the player is still on the source hls.js gave it. Opening a project
+    // with a local file replaces it without telling hls.js (#903).
+    const hls = player._hls;
+    if (/^blob:/.test(src) && hls && typeof hls.url === 'string' && src === player.dataset.hlsSource) src = hls.url;
     if (!/^https?:\/\//.test(src)) return null;
     const media = { url: src };
     if (Number.isFinite(player.duration) && player.duration > 0) media.durationMs = Math.round(player.duration * 1000);
