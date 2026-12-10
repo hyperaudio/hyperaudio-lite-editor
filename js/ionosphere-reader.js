@@ -1,7 +1,7 @@
 /**
  * ionosphere-reader.js
  * (C) The Hyperaudio Project
- * @version 1.3.44 — last changed in release 1.3.44
+ * @version 1.3.61 — last changed in release 1.3.61
  * @license AGPL-3.0-only
  *
  * Reads an ionosphere talk (tv.ionosphere / pub.layers records, #346) from
@@ -160,7 +160,20 @@
         if (Number.isFinite(rec.durationMs)) media.durationMs = rec.durationMs;
       }
     }
-    return { data: { words: words, paragraphs: paragraphs }, title: typeof talkValue.title === 'string' ? talkValue.title : '', speaker: speaker, media: media };
+    // The captions (#899), from their own record next to the talk: each a
+    // WebVTT blob in the repo, given here as the address to fetch it from.
+    // Absent or unreadable means none, not a failure.
+    const captions = [];
+    const capRec = await getRecord(pds, talk.did, 'io.hyperaud.captions', talk.rkey + '-captions').catch(() => null);
+    ((capRec && Array.isArray(capRec.captions)) ? capRec.captions : []).forEach((c) => {
+      const cid = c && c.file && c.file.ref && c.file.ref.$link;
+      if (typeof cid !== 'string' || !/^[a-z0-9]+$/i.test(cid)) return;
+      captions.push({
+        lang: typeof c.lang === 'string' ? c.lang : 'und',
+        url: pds + '/xrpc/com.atproto.sync.getBlob?did=' + encodeURIComponent(talk.did) + '&cid=' + cid,
+      });
+    });
+    return { data: { words: words, paragraphs: paragraphs }, title: typeof talkValue.title === 'string' ? talkValue.title : '', speaker: speaker, media: media, captions: captions };
   }
 
   window.IonosphereReader = Object.freeze({ xrpc, parseTalkUri, resolveDid, resolvePds, getRecord, listRecords, fetchTalk });

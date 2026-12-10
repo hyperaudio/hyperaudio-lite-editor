@@ -84,7 +84,9 @@
     <h1 id="title" hidden></h1>
     <p class="meta" id="meta" hidden></p>
     <p id="status" role="status" aria-live="polite"></p>
-    <video id="hyperplayer" controls playsinline hidden></video>
+    <video id="hyperplayer" controls playsinline hidden>
+      <track id="hyperplayer-vtt" kind="captions" label="Captions">
+    </video>
     <div class="transcript-card" id="card" hidden>
       <div id="hypertranscript" class="hyperaudio-transcript"></div>
     </div>
@@ -99,7 +101,8 @@
 
   <script src="../js/hyperaudio-lite.js?v=2.6.4"></script>
   <script src="../js/html-json-converter.js?v=1.1.9"></script>
-  <script src="../js/ionosphere-reader.js?v=1.3.44"></script>
+  <script src="../js/caption.js?v=1.3.42"></script>
+  <script src="../js/ionosphere-reader.js?v=1.3.61"></script>
   <script>
     (function () {
       'use strict';
@@ -114,6 +117,32 @@
         status.classList.add('error');
         show('ask', true);
       };
+
+      // The captions (#899): the ones published with the talk, which keep any
+      // hand edits, or else captions made from the transcript with the
+      // editor's default line lengths, for talks published without them.
+      async function showCaptions(talk) {
+        const player = byId('hyperplayer');
+        const track = byId('hyperplayer-vtt');
+        const published = (talk.captions || [])[0];
+        let vtt = null;
+        if (published) {
+          try {
+            const res = await fetch(published.url);
+            const text = res.ok ? await res.text() : '';
+            if (/-->/.test(text)) vtt = text;
+          } catch (e) { /* made from the transcript below */ }
+        }
+        if (vtt !== null) {
+          if (published.lang && published.lang !== 'und') track.srclang = published.lang;
+          track.src = 'data:text/vtt,' + encodeURIComponent(vtt);
+        } else {
+          track.removeAttribute('srclang');
+          caption().init('hypertranscript', 'hyperplayer', '32', '21', 'Captions');
+        }
+        if (player.textTracks[0]) player.textTracks[0].mode = 'showing';
+        window.viewerCaptions = vtt !== null ? 'published' : 'made';
+      }
 
       async function view(talkUri, mediaParam) {
         status.classList.remove('error');
@@ -154,6 +183,7 @@
         if (instance !== null && typeof instance.destroy === 'function') instance.destroy();
         instance = new HyperaudioLite({ transcript: 'hypertranscript', player: 'hyperplayer', playOnClick: true });
         window.viewerInstance = instance;
+        if (mediaUrl) await showCaptions(talk);
       }
 
       // Audio or video from the media itself, once its metadata is in. A
