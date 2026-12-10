@@ -385,3 +385,42 @@ test('a word just typed into the transcript is in the published captions (#899)'
   expect(trackHadIt).toBe(false);   // the case under test: the track hadn't caught up yet
   expect(calls.blobs[0].text).toContain('Quokka');
 });
+
+// #903 — media played as an HLS stream through hls.js leaves a blob: address
+// on the player. Publish records the stream's own address instead, and only
+// while hls.js is still the one playing it.
+async function playStream(page) {
+  await page.route('https://media.example/stream/**', (route) => {
+    const name = new URL(route.request().url()).pathname.split('/').pop();
+    route.fulfill({ path: '__TEST__/fixtures/hls-6s/' + name, contentType: name.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp2t' });
+  });
+  await page.evaluate(() => attachMediaPlayback(document.getElementById('hyperplayer'), 'https://media.example/stream/playlist.m3u8', true));
+  await expect.poll(() => page.evaluate(() => document.getElementById('hyperplayer').readyState)).toBeGreaterThan(0);
+}
+
+test('an HLS stream is published as its own address, not the player\'s blob: (#903)', async ({ page }) => {
+  const calls = await mockNetwork(page);
+  await playStream(page);
+  expect(await page.evaluate(() => document.getElementById('hyperplayer').currentSrc)).toMatch(/^blob:/);
+  await publishNow(page);
+  const mediaRec = calls.writes[0].body.writes.find((w) => w.collection === 'io.hyperaud.media');
+  expect(mediaRec.value.url).toBe('https://media.example/stream/playlist.m3u8');
+});
+
+test('after a stream, a local file on the player is not published as the stream (#903)', async ({ page }) => {
+  const calls = await mockNetwork(page);
+  await playStream(page);
+  // as opening a project with a local file does: a new blob: address, with
+  // nothing telling hls.js
+  await page.evaluate(async () => {
+    const res = await fetch('__TEST__/fixtures/video-640x360.mp4');
+    document.getElementById('hyperplayer').src = URL.createObjectURL(await res.blob());
+  });
+  await expect.poll(() => page.evaluate(() => document.getElementById('hyperplayer').readyState)).toBeGreaterThan(0);
+  await openPublish(page);
+  await page.fill('#ionosphere-handle', 'mark.example.com');
+  await page.fill('#ionosphere-app-password', 'abcd-efgh-ijkl-mnop');
+  await page.click('#ionosphere-publish-btn');
+  await expect(page.locator('#ionosphere-publish-status')).toHaveText(/^Published 7 records/);
+  expect(calls.writes[0].body.writes.map((w) => w.collection)).not.toContain('io.hyperaud.media');
+});

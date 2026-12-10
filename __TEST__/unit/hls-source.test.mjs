@@ -159,3 +159,19 @@ test('METHOD=NONE is not encryption and still parses', () => {
   ].join('\n'), BASE);
   assert.equal(segments.length, 1);
 });
+
+// #904 — a playlist listing the stream's versions with the sound muxed in (as
+// a Bluesky video's does): follow the one with the lowest bandwidth.
+test('pickLowestVariantUrl follows the lowest-bandwidth version', () => {
+  const { pickLowestVariantUrl } = require('../../js/hls-source.js');
+  const master = [
+    '#EXTM3U',
+    '#EXT-X-STREAM-INF:BANDWIDTH=4733589,RESOLUTION=1280x720',
+    '720p/video.m3u8',
+    '',
+    '#EXT-X-STREAM-INF:PROGRAM-ID=0,BANDWIDTH=1303216,AVERAGE-BANDWIDTH=879737,RESOLUTION=640x360',
+    '360p/video.m3u8',
+  ].join('\n');
+  assert.equal(pickLowestVariantUrl(master, BASE), 'https://example.com/vod/360p/video.m3u8');
+  assert.equal(pickLowestVariantUrl('#EXTM3U\n#EXTINF:6,\nseg0.ts\n', BASE), null);
+});

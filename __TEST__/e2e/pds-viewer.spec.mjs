@@ -156,7 +156,12 @@ async function serveHls(page, base) {
 }
 
 test('an HLS stream plays, and a word click jumps to its time (#901)', async ({ page }) => {
-  const talkUri = await mockRepo(page, { url: 'https://media.example/stream/playlist.m3u8' });
+  // published captions, which arrive before hls.js has loaded, as they do
+  // from a real PDS
+  const talkUri = await mockRepo(page, { url: 'https://media.example/stream/playlist.m3u8' },
+    [{ lang: 'en', file: { $type: 'blob', ref: { $link: 'bafkreicaptionsfile' }, mimeType: 'text/vtt', size: PUBLISHED_VTT.length } }]);
+  await page.route(PDS + '/xrpc/com.atproto.sync.getBlob*', (route) => route.fulfill({ body: PUBLISHED_VTT, contentType: 'text/vtt' }));
+  await page.route('**/js/vendor/hls-1.6.16.js', async (route) => { await new Promise((r) => setTimeout(r, 500)); route.continue(); });
   await serveHls(page, 'https://media.example/stream');
   await page.goto('/viewer/?talk=' + encodeURIComponent(talkUri));
   const player = page.locator('#hyperplayer');
@@ -166,8 +171,13 @@ test('an HLS stream plays, and a word click jumps to its time (#901)', async ({ 
   await page.locator('#hypertranscript span[data-m]', { hasText: 'Second' }).click();
   await expect.poll(() => player.evaluate((v) => v.currentTime), { timeout: 10000 }).toBeGreaterThanOrEqual(3.9);
   expect(await player.evaluate((v) => v.currentTime)).toBeLessThan(6);
-  // and the captions are still there
+  // and the captions load into the track and show (hls.js attaching to the
+  // video had left the track in its error state, with no cues)
   expect(await trackText(page)).toContain('-->');
+  await expect.poll(() => player.evaluate((v) => {
+    const t = v.textTracks[0];
+    return [document.getElementById('hyperplayer-vtt').readyState, t.mode, t.cues ? t.cues.length > 0 : false];
+  }), { timeout: 10000 }).toEqual([2, 'showing', true]);
 });
 
 test('?media= takes priority over the talk\'s own media (#901)', async ({ page }) => {
@@ -175,4 +185,42 @@ test('?media= takes priority over the talk\'s own media (#901)', async ({ page }
   await page.goto('/viewer/?talk=' + encodeURIComponent(talkUri) + '&media=' + encodeURIComponent('https://media.example/better.mp4'));
   await expect(page.locator('#title')).toHaveText('Viewer talk');
   await expect.poll(() => page.evaluate(() => document.getElementById('hyperplayer').getAttribute('src'))).toBe('https://media.example/better.mp4');
+});
+
+// #905 — a talk whose media is a file in a PDS plays the Bluesky stream for
+// that file when there is one (the PDS doesn't send part of a file, so the
+// file can't be sought in Chrome), and the file when there isn't.
+const BLOB_DID = 'did:plc:videoowner0000000000000';
+const BLOB_CID = 'bafkreivideofile';
+const BLOB_URL = 'https://pds.example/xrpc/com.atproto.sync.getBlob?did=' + BLOB_DID + '&cid=' + BLOB_CID;
+const STREAM_BASE = 'https://video.cdn.bsky.app/hls/' + BLOB_DID + '/' + BLOB_CID;
+
+test('a PDS video file with a Bluesky stream plays the stream, seeks, and keeps its captions (#905)', async ({ page }) => {
+  const talkUri = await mockRepo(page, { url: BLOB_URL },
+    [{ lang: 'en', file: { $type: 'blob', ref: { $link: 'bafkreicaptionsfile' }, mimeType: 'text/vtt', size: PUBLISHED_VTT.length } }]);
+  await page.route(PDS + '/xrpc/com.atproto.sync.getBlob*', (route) => {
+    const cid = new URL(route.request().url()).searchParams.get('cid');
+    if (cid === 'bafkreicaptionsfile') return route.fulfill({ body: PUBLISHED_VTT, contentType: 'text/vtt' });
+    route.fulfill({ path: '__TEST__/fixtures/video-640x360.mp4', contentType: 'video/mp4' });
+  });
+  await serveHls(page, STREAM_BASE);
+  await page.goto('/viewer/?talk=' + encodeURIComponent(talkUri));
+  await expect.poll(() => page.evaluate(() => window.viewerMediaUrl)).toBe(STREAM_BASE + '/playlist.m3u8');
+  const player = page.locator('#hyperplayer');
+  await expect.poll(() => player.evaluate((v) => v.readyState)).toBeGreaterThan(0);
+  await page.locator('#hypertranscript span[data-m]', { hasText: 'Second' }).click();
+  await expect.poll(() => player.evaluate((v) => v.currentTime), { timeout: 10000 }).toBeGreaterThanOrEqual(3.9);
+  await expect.poll(() => player.evaluate((v) => {
+    const t = v.textTracks[0];
+    return [t.mode, t.cues ? t.cues.length > 0 : false];
+  }), { timeout: 10000 }).toEqual(['showing', true]);
+});
+
+test('a PDS file with no Bluesky stream plays the file (#905)', async ({ page }) => {
+  const talkUri = await mockRepo(page, { url: BLOB_URL });
+  await page.route(PDS + '/xrpc/com.atproto.sync.getBlob*', (route) => route.fulfill({ path: '__TEST__/fixtures/video-640x360.mp4', contentType: 'video/mp4' }));
+  await page.route(STREAM_BASE + '/**', (route) => route.fulfill({ status: 404, body: 'not found', headers: { 'access-control-allow-origin': '*' } }));
+  await page.goto('/viewer/?talk=' + encodeURIComponent(talkUri));
+  await expect.poll(() => page.evaluate(() => window.viewerMediaUrl)).toBe(BLOB_URL);
+  await expect.poll(() => page.evaluate(() => document.getElementById('hyperplayer').getAttribute('src'))).toBe(BLOB_URL);
 });

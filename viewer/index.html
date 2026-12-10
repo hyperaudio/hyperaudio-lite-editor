@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--  (C) The Hyperaudio Project. AGPL 3.0 @license: https://www.gnu.org/licenses/agpl-3.0.en.html -->
-<!--  Hyperaudio Lite Editor - PDS talk viewer (#624) - Version 1.3.62 (last changed in release 1.3.62) -->
+<!--  Hyperaudio Lite Editor - PDS talk viewer (#624) - Version 1.3.63 (last changed in release 1.3.63) -->
 <!--
   A static viewer for a talk published to an AT Protocol repository
   (tv.ionosphere / pub.layers records, as the editor's Publish writes them).
@@ -107,7 +107,7 @@
   <script src="../js/hyperaudio-lite.js?v=2.6.4"></script>
   <script src="../js/html-json-converter.js?v=1.1.9"></script>
   <script src="../js/caption.js?v=1.3.42"></script>
-  <script src="../js/hls-source.js?v=1.3.59"></script>
+  <script src="../js/hls-source.js?v=1.3.63"></script>
   <script src="../js/ionosphere-reader.js?v=1.3.61"></script>
   <script>
     (function () {
@@ -127,9 +127,8 @@
       // The captions (#899): the ones published with the talk, which keep any
       // hand edits, or else captions made from the transcript with the
       // editor's default line lengths, for talks published without them.
-      async function showCaptions(talk) {
+      async function showCaptions(talk, attached) {
         const player = byId('hyperplayer');
-        const track = byId('hyperplayer-vtt');
         const published = (talk.captions || [])[0];
         let vtt = null;
         if (published) {
@@ -139,15 +138,49 @@
             if (/-->/.test(text)) vtt = text;
           } catch (e) { /* made from the transcript below */ }
         }
+        // Once the media is attached, on a fresh track element. hls.js
+        // attaching a stream left the existing track in its error state, and
+        // a track in that state never loads its captions (#901).
+        await attached;
+        const old = byId('hyperplayer-vtt');
+        const track = document.createElement('track');
+        track.id = 'hyperplayer-vtt';
+        track.kind = 'captions';
+        track.label = 'Captions';
+        old.replaceWith(track);
         if (vtt !== null) {
           if (published.lang && published.lang !== 'und') track.srclang = published.lang;
           track.src = 'data:text/vtt,' + encodeURIComponent(vtt);
         } else {
-          track.removeAttribute('srclang');
           caption().init('hypertranscript', 'hyperplayer', '32', '21', 'Captions');
         }
-        if (player.textTracks[0]) player.textTracks[0].mode = 'showing';
+        track.track.mode = 'showing';
         window.viewerCaptions = vtt !== null ? 'published' : 'made';
+      }
+
+      // A video file in a PDS can't be sought in Chrome until it has all
+      // loaded: the PDS doesn't send part of a file on request. A video posted
+      // to Bluesky also has an HLS stream, under the same account and file
+      // ID, which can (#905). So for a PDS file, ask for that stream and play
+      // it if it's there, and the file otherwise.
+      function blueskyStreamFor(url) {
+        let u;
+        try { u = new URL(url); } catch (e) { return null; }
+        if (!/\/xrpc\/com\.atproto\.sync\.getBlob$/.test(u.pathname)) return null;
+        const did = u.searchParams.get('did') || '';
+        const cid = u.searchParams.get('cid') || '';
+        if (!/^did:[a-z0-9]+:[a-z0-9._:%-]+$/i.test(did) || !/^[a-z0-9]+$/i.test(cid)) return null;
+        return 'https://video.cdn.bsky.app/hls/' + did + '/' + cid + '/playlist.m3u8';
+      }
+      async function playableAddress(url) {
+        const stream = blueskyStreamFor(url);
+        if (stream === null) return url;
+        try {
+          const init = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(5000) } : {};
+          const res = await fetch(stream, init);
+          if (res.ok && /^#EXTM3U/.test((await res.text()).replace(/^\uFEFF/, '').trimStart())) return stream;
+        } catch (e) { /* the file, below */ }
+        return url;
       }
 
       async function view(talkUri, mediaParam) {
@@ -174,6 +207,7 @@
         show('meta', true);
 
         const player = byId('hyperplayer');
+        let attached = Promise.resolve();
         // ?media= first, so a better source can be tried without publishing
         // again (#901), then the talk's own media
         const mediaUrl = mediaParam || (talk.media && talk.media.url) || '';
@@ -185,9 +219,15 @@
           // be sought as far as it has loaded in Chrome (#901). Whether it's
           // HLS is decided from the address, so a plain file isn't fetched to
           // find out.
-          // Not awaited: the transcript needn't wait for hls.js to load.
+          // Not awaited here: the transcript needn't wait for hls.js to load.
+          // The captions do, below.
           status.textContent = '';
-          attachMediaPlayback(player, mediaUrl, isHlsUrl(mediaUrl)).catch((err) => {
+          // ?media= is played as given; the talk's own media may have a stream
+          attached = (async () => {
+            const playUrl = mediaParam ? mediaUrl : await playableAddress(mediaUrl);
+            window.viewerMediaUrl = playUrl;
+            await attachMediaPlayback(player, playUrl, isHlsUrl(playUrl));
+          })().catch((err) => {
             status.textContent = 'This media can\u2019t be played here: ' + (err && err.message ? err.message : String(err));
           });
           show('hyperplayer', true);
@@ -200,7 +240,7 @@
         if (instance !== null && typeof instance.destroy === 'function') instance.destroy();
         instance = new HyperaudioLite({ transcript: 'hypertranscript', player: 'hyperplayer', playOnClick: true });
         window.viewerInstance = instance;
-        if (mediaUrl) await showCaptions(talk);
+        if (mediaUrl) await showCaptions(talk, attached);
       }
 
       // Audio or video from the media itself, once its metadata is in. A
