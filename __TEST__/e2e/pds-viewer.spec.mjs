@@ -138,3 +138,41 @@ test('a talk with no media link keeps its captions when viewed with ?media= (#89
   await page.goto('/viewer/?talk=' + encodeURIComponent(talkUri) + '&media=' + encodeURIComponent('https://media.example/given'));
   expect(await trackText(page)).toBe(PUBLISHED_VTT);
 });
+
+// #901 — an HLS stream plays in the viewer, through hls.js where it runs, so
+// clicking a word jumps straight to it. ?media= takes priority over the
+// talk's own media.
+// The fixture is 6 s of test pattern and a tone in 1 s segments, made with:
+//   ffmpeg -f lavfi -i testsrc=size=160x90:rate=10:duration=6 -f lavfi -i sine=frequency=440:duration=6
+//     -c:v libx264 -profile:v baseline -pix_fmt yuv420p -g 10 -keyint_min 10 -sc_threshold 0 -b:v 60k
+//     -c:a aac -b:a 32k -ac 1 -f hls -hls_time 1 -hls_playlist_type vod
+//     -hls_segment_filename '__TEST__/fixtures/hls-6s/seg%d.ts' __TEST__/fixtures/hls-6s/playlist.m3u8
+async function serveHls(page, base) {
+  await page.route(base + '/**', (route) => {
+    const name = new URL(route.request().url()).pathname.split('/').pop();
+    const type = name.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp2t';
+    route.fulfill({ path: '__TEST__/fixtures/hls-6s/' + name, contentType: type, headers: { 'access-control-allow-origin': '*' } });
+  });
+}
+
+test('an HLS stream plays, and a word click jumps to its time (#901)', async ({ page }) => {
+  const talkUri = await mockRepo(page, { url: 'https://media.example/stream/playlist.m3u8' });
+  await serveHls(page, 'https://media.example/stream');
+  await page.goto('/viewer/?talk=' + encodeURIComponent(talkUri));
+  const player = page.locator('#hyperplayer');
+  await expect.poll(() => player.evaluate((v) => v.readyState)).toBeGreaterThan(0);
+  await expect(player).not.toHaveClass(/audio-only/);
+  // 'Second' starts at 4.0 s, in the fifth segment
+  await page.locator('#hypertranscript span[data-m]', { hasText: 'Second' }).click();
+  await expect.poll(() => player.evaluate((v) => v.currentTime), { timeout: 10000 }).toBeGreaterThanOrEqual(3.9);
+  expect(await player.evaluate((v) => v.currentTime)).toBeLessThan(6);
+  // and the captions are still there
+  expect(await trackText(page)).toContain('-->');
+});
+
+test('?media= takes priority over the talk\'s own media (#901)', async ({ page }) => {
+  const talkUri = await mockRepo(page, { url: 'https://media.example/talk.mp4' });
+  await page.goto('/viewer/?talk=' + encodeURIComponent(talkUri) + '&media=' + encodeURIComponent('https://media.example/better.mp4'));
+  await expect(page.locator('#title')).toHaveText('Viewer talk');
+  await expect.poll(() => page.evaluate(() => document.getElementById('hyperplayer').getAttribute('src'))).toBe('https://media.example/better.mp4');
+});

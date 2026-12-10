@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--  (C) The Hyperaudio Project. AGPL 3.0 @license: https://www.gnu.org/licenses/agpl-3.0.en.html -->
-<!--  Hyperaudio Lite Editor - PDS talk viewer (#624) - Version 1.3.61 (last changed in release 1.3.61) -->
+<!--  Hyperaudio Lite Editor - PDS talk viewer (#624) - Version 1.3.62 (last changed in release 1.3.62) -->
 <!--
   A static viewer for a talk published to an AT Protocol repository
   (tv.ionosphere / pub.layers records, as the editor's Publish writes them).
@@ -21,6 +21,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Talk viewer · Hyperaudio</title>
   <link rel="stylesheet" href="../css/hyperaudio-lite-player.css?v=2.6.4">
+  <!-- hls.js for HLS streams (#901), the editor's vendored copy, loaded only
+       when a talk's media is one -->
+  <script type="importmap">
+  { "imports": { "hls.js": "../js/vendor/hls-1.6.16.js" } }
+  </script>
   <style>
     :root {
       --bg: #f5f5f5; --card: #ffffff; --ink: #1f2430; --muted: #6b7280; --rule: #e5e7eb; --accent: #5b21b6;
@@ -102,6 +107,7 @@
   <script src="../js/hyperaudio-lite.js?v=2.6.4"></script>
   <script src="../js/html-json-converter.js?v=1.1.9"></script>
   <script src="../js/caption.js?v=1.3.42"></script>
+  <script src="../js/hls-source.js?v=1.3.59"></script>
   <script src="../js/ionosphere-reader.js?v=1.3.61"></script>
   <script>
     (function () {
@@ -168,12 +174,23 @@
         show('meta', true);
 
         const player = byId('hyperplayer');
-        const mediaUrl = (talk.media && talk.media.url) || mediaParam || '';
+        // ?media= first, so a better source can be tried without publishing
+        // again (#901), then the talk's own media
+        const mediaUrl = mediaParam || (talk.media && talk.media.url) || '';
         if (mediaUrl) {
           player.classList.remove('audio-only');
-          player.src = mediaUrl;
-          show('hyperplayer', true);
+          // An HLS stream plays through hls.js (Safari's own player where hls.js
+          // can't run), as in the editor, so a word click can jump anywhere. A
+          // file from a server that ignores requests for part of it can only
+          // be sought as far as it has loaded in Chrome (#901). Whether it's
+          // HLS is decided from the address, so a plain file isn't fetched to
+          // find out.
+          // Not awaited: the transcript needn't wait for hls.js to load.
           status.textContent = '';
+          attachMediaPlayback(player, mediaUrl, isHlsUrl(mediaUrl)).catch((err) => {
+            status.textContent = 'This media can\u2019t be played here: ' + (err && err.message ? err.message : String(err));
+          });
+          show('hyperplayer', true);
         } else {
           status.textContent = 'This talk links no media, so there is nothing to play. Add ?media=<url> to the address to hear it alongside.';
         }
@@ -189,9 +206,11 @@
       // Audio or video from the media itself, once its metadata is in. A
       // talk's recorded mimeType can't be trusted: the editor recorded
       // audio/mpeg for videos too.
-      byId('hyperplayer').addEventListener('loadedmetadata', (e) => {
-        e.target.classList.toggle('audio-only', e.target.videoWidth === 0);
-      });
+      // Decided again on resize: through hls.js, WebKit has no width yet when
+      // the metadata arrives and gives it in a resize just after (#901).
+      const audioOrVideo = (e) => { e.target.classList.toggle('audio-only', e.target.videoWidth === 0); };
+      byId('hyperplayer').addEventListener('loadedmetadata', audioOrVideo);
+      byId('hyperplayer').addEventListener('resize', audioOrVideo);
 
       byId('ask-form').addEventListener('submit', (e) => {
         e.preventDefault();
