@@ -37,6 +37,10 @@
   // for a consumer, and unpublish finds it by the talk's rkey like the rest.
   // Written only when the media is a URL; a local file has nothing to link.
   const MEDIA_COLLECTION = 'io.hyperaud.media';
+  // The captions (#899): the WebVTT the editor has, uploaded to the repo as a
+  // blob, listed the way Bluesky lists a video's captions ({ lang, file }).
+  // A record of their own, so a talk with no media URL keeps them too.
+  const CAPTIONS_COLLECTION = 'io.hyperaud.captions';
   const MAX_TOKEN_BYTES = 900000; // atproto record values cap ~1 MB; leave headroom
 
   const utf8 = new TextEncoder();
@@ -239,7 +243,20 @@
       speakerUris.push('at://' + did + '/tv.ionosphere.speaker/' + speakerRkey);
     });
 
-    // 6. The talk record.
+    // 6. The captions, when a publish has uploaded them (opts.captions is
+    // [{ lang, file: blob }], the blob as uploadBlob returned it).
+    if (Array.isArray(opts.captions) && opts.captions.length > 0) {
+      const value = {
+        $type: CAPTIONS_COLLECTION,
+        talkUri: 'at://' + did + '/tv.ionosphere.talk/' + rkey,
+        captions: opts.captions.map((c) => ({ lang: c.lang, file: c.file })),
+        createdAt: createdAt,
+      };
+      if (mediaRef !== null) value.mediaRef = mediaRef;
+      records.push({ collection: CAPTIONS_COLLECTION, rkey: rkey + '-captions', value: value });
+    }
+
+    // 7. The talk record.
     const talkValue = { $type: 'tv.ionosphere.talk', speakerUris: speakerUris, createdAt: createdAt };
     if (opts.title) talkValue.title = opts.title;
     if (opts.startsAt) talkValue.startsAt = opts.startsAt;
@@ -264,6 +281,7 @@
     'pub.layers.segmentation.segmentation',
     'pub.layers.expression.expression',
     MEDIA_COLLECTION,
+    CAPTIONS_COLLECTION,
   ];
 
   // What the player holds, as a media description for the record — a URL
@@ -280,6 +298,27 @@
     return media;
   }
   const WRITES_PER_CALL = 200;                              // applyWrites' limit
+
+  // The captions to publish: the WebVTT the player's track holds, which is
+  // what Download as › WebVTT gives (hand edits included, struck words left
+  // out), in the project's language. Null when there are none.
+  function currentCaptions() {
+    const save = window.HyperaudioSave;
+    const vtt = save && typeof save.getCaptionsVtt === 'function' ? save.getCaptionsVtt() : '';
+    if (typeof vtt !== 'string' || !/-->/.test(vtt)) return null;
+    const lang = typeof window.captionLanguage === 'function' ? window.captionLanguage() : '';
+    return { vtt: vtt, lang: /^[a-z]{2,3}$/.test(lang) ? lang : 'und' };
+  }
+
+  async function uploadBlob(pds, accessJwt, body, mimeType) {
+    const out = await xrpc(pds + '/xrpc/com.atproto.repo.uploadBlob', {
+      method: 'POST',
+      headers: { 'Content-Type': mimeType, Authorization: 'Bearer ' + accessJwt },
+      body: body,
+    });
+    if (!out || !out.blob) throw new Error('The captions upload returned no file');
+    return out.blob;
+  }
 
   async function createSession(pds, identifier, password) {
     const out = await xrpc(pds + '/xrpc/com.atproto.server.createSession', {
@@ -322,11 +361,19 @@
     step('Signing in to ' + pds.replace(/^https?:\/\//, '') + '…');
     const session = await createSession(pds, opts.identifier.trim().replace(/^@/, ''), opts.password);
     const repoDid = session.did || did;
+    // the blob first: a record can only point at a file the repo already has
+    let captions = null;
+    if (opts.captions && opts.captions.vtt) {
+      step('Uploading the captions…');
+      const file = await uploadBlob(pds, session.accessJwt, opts.captions.vtt, 'text/vtt');
+      captions = [{ lang: opts.captions.lang || 'und', file: file }];
+    }
     const out = transcriptJsonToIonosphere(data, {
       did: repoDid,
       rkey: generateTid(),
       title: opts.title || undefined,
       media: opts.media || null,
+      captions: captions,
       createdAt: new Date().toISOString(),
     });
     step('Writing ' + out.records.length + ' records…');
@@ -518,7 +565,7 @@
       + '<div class="modal"><div class="modal-box relative" style="max-width:28rem">'
       + '<label for="ionosphere-publish-modal" class="btn btn-sm btn-circle absolute right-2 top-2" aria-label="Close">✕</label>'
       + '<h3 class="text-lg font-bold">Publish to your PDS</h3>'
-      + '<p style="margin-top:8px; font-size:0.9rem; opacity:0.75">Writes this transcript to your AT Protocol repository as ionosphere records, under your own account, where anyone can read it. Struck words are left out. Sign in with an app password, not your main one — you can make one in your account settings and revoke it at any time. It is used for this publish only and never stored.</p>'
+      + '<p style="margin-top:8px; font-size:0.9rem; opacity:0.75">Writes this transcript and its captions to your AT Protocol repository as ionosphere records, under your own account, where anyone can read it. Struck words are left out. Sign in with an app password, not your main one — you can make one in your account settings and revoke it at any time. It is used for this publish only and never stored.</p>'
       + '<form id="ionosphere-publish-form" style="display:flex; flex-direction:column; gap:12px; margin-top:16px">'
       + '<input id="ionosphere-handle" type="text" autocomplete="username" placeholder="Handle, e.g. you.bsky.social" class="input input-bordered w-full" />'
       + '<div class="key-field" style="max-width:none"><input id="ionosphere-app-password" type="password" autocomplete="current-password" placeholder="App password" class="input input-bordered w-full" />'
@@ -600,6 +647,18 @@
 
     document.getElementById('ionosphere-publish-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      // Words just typed can still be waiting for the editor's tidy-up, and
+      // the captions for it: finish both first, as the downloads do, so what's
+      // published is what's on screen. Captions edited by hand are left as
+      // they are.
+      if (typeof window.hyperaudioInspectTranscriptMaintenance === 'function'
+          && typeof window.hyperaudioFlushTranscriptMaintenance === 'function') {
+        const state = window.hyperaudioInspectTranscriptMaintenance();
+        if (state.pendingGlobal || state.local.dirty || state.reconciliation.dirty) {
+          window.hyperaudioFlushTranscriptMaintenance('sanitise-export', { force: true, global: true });
+        }
+      }
+      if (typeof window.hyperaudioRefreshCaptionsFromTranscript === 'function') window.hyperaudioRefreshCaptionsFromTranscript();
       const hypertranscript = document.getElementById('hypertranscript');
       const data = hypertranscript !== null && typeof htmlToJSON === 'function' ? htmlToJSON(hypertranscript.innerHTML) : null;
       if (!data || !data.words || data.words.length === 0) {
@@ -618,6 +677,7 @@
           password: passEl.value,
           title: titleEl.value.trim(),
           media: currentMedia(),
+          captions: currentCaptions(),
         }, (msg) => { status.textContent = msg; });
         rememberIdentity(handleEl.value.trim().replace(/^@/, ''), result.did);
         rememberTalk(result.talkUri);

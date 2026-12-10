@@ -1,7 +1,7 @@
 /**
  * settings.js
  * (C) The Hyperaudio Project
- * @version 1.3.53 — last changed in release 1.3.53
+ * @version 1.3.61 — last changed in release 1.3.61
  * @license AGPL-3.0-only
  *
  * The settings modal (#615): the user's choices, as opposed to the project's.
@@ -527,6 +527,7 @@
     measureModels, removeModel, removeModels, captionLineLengths, captionRateLimit, captionOptions,
   });
   window.captionOptions = captionOptions;
+  window.captionLanguage = captionLanguage;
   window.captionRateLimit = captionRateLimit;
   // The caption generators reach this by name, as they do the other shared
   // helpers: one place decides how long a generated line may be.

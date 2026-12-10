@@ -16,11 +16,11 @@ const SAMPLE = {
   paragraphs: [{ start: 1.44, end: 3.0, speaker: 'Mark' }, { start: 4.0, end: 5.0 }],
 };
 
-async function mockRepo(page, media) {
+async function mockRepo(page, media, captions) {
   // the serializer lives in the editor page; borrow it to build the repo
   await page.goto('/index.html');
   await page.waitForSelector('#hypertranscript [data-m]');
-  const exp = await page.evaluate(([d, did, media]) => window.transcriptJsonToIonosphere(d, { did, rkey: '3mvi355ibkkvn', createdAt: '2026-01-01T00:00:00.000Z', title: 'Viewer talk', media }), [SAMPLE, DID, media || null]);
+  const exp = await page.evaluate(([d, did, media, captions]) => window.transcriptJsonToIonosphere(d, { did, rkey: '3mvi355ibkkvn', createdAt: '2026-01-01T00:00:00.000Z', title: 'Viewer talk', media, captions }), [SAMPLE, DID, media || null, captions || null]);
   await page.route('https://plc.directory/*', (route) => route.fulfill({ json: { id: DID, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: PDS }] } }));
   await page.route(PDS + '/xrpc/com.atproto.repo.getRecord*', (route) => {
     const u = new URL(route.request().url());
@@ -93,3 +93,48 @@ for (const [name, file, type, audio] of [
     else expect(height).toBeGreaterThan(100);
   });
 }
+
+// #899 — captions published with the talk are shown; a talk published
+// without them gets captions made from its transcript.
+const PUBLISHED_VTT = 'WEBVTT\n\n00:00:01.440 --> 00:00:03.000\nHello café, edited by hand.\n';
+
+async function trackText(page) {
+  await expect.poll(() => page.evaluate(() => document.getElementById('hyperplayer-vtt').getAttribute('src') || '')).toMatch(/^data:text\/vtt,/);
+  return page.evaluate(() => decodeURIComponent(document.getElementById('hyperplayer-vtt').getAttribute('src').split(',')[1]));
+}
+
+test('captions published with the talk are shown', async ({ page }) => {
+  const talkUri = await mockRepo(page, { url: 'https://media.example/talk' },
+    [{ lang: 'fr', file: { $type: 'blob', ref: { $link: 'bafkreicaptionsfile' }, mimeType: 'text/vtt', size: PUBLISHED_VTT.length } }]);
+  await page.route('https://media.example/talk', (route) => route.fulfill({ path: '__TEST__/fixtures/video-640x360.mp4', contentType: 'video/mp4' }));
+  let asked = null;
+  await page.route(PDS + '/xrpc/com.atproto.sync.getBlob*', (route) => {
+    asked = new URL(route.request().url()).searchParams;
+    route.fulfill({ body: PUBLISHED_VTT, contentType: 'text/vtt' });
+  });
+  await page.goto('/viewer/?talk=' + encodeURIComponent(talkUri));
+  expect(await trackText(page)).toBe(PUBLISHED_VTT);
+  expect([asked.get('did'), asked.get('cid')]).toEqual([DID, 'bafkreicaptionsfile']);
+  expect(await page.evaluate(() => document.getElementById('hyperplayer-vtt').srclang)).toBe('fr');
+  await expect.poll(() => page.evaluate(() => document.getElementById('hyperplayer').textTracks[0].mode)).toBe('showing');
+});
+
+test('a talk published without captions gets them from its transcript', async ({ page }) => {
+  const talkUri = await mockRepo(page, { url: 'https://media.example/talk' });
+  await page.route('https://media.example/talk', (route) => route.fulfill({ path: '__TEST__/fixtures/video-640x360.mp4', contentType: 'video/mp4' }));
+  await page.goto('/viewer/?talk=' + encodeURIComponent(talkUri));
+  const vtt = await trackText(page);
+  expect(vtt).toMatch(/^WEBVTT/);
+  expect(vtt).toContain('Hello café world.');
+  expect(vtt).toContain('-->');
+  await expect.poll(() => page.evaluate(() => document.getElementById('hyperplayer').textTracks[0].mode)).toBe('showing');
+});
+
+test('a talk with no media link keeps its captions when viewed with ?media= (#899)', async ({ page }) => {
+  const talkUri = await mockRepo(page, null,
+    [{ lang: 'en', file: { $type: 'blob', ref: { $link: 'bafkreicaptionsfile' }, mimeType: 'text/vtt', size: PUBLISHED_VTT.length } }]);
+  await page.route('https://media.example/given', (route) => route.fulfill({ path: '__TEST__/fixtures/video-640x360.mp4', contentType: 'video/mp4' }));
+  await page.route(PDS + '/xrpc/com.atproto.sync.getBlob*', (route) => route.fulfill({ body: PUBLISHED_VTT, contentType: 'text/vtt' }));
+  await page.goto('/viewer/?talk=' + encodeURIComponent(talkUri) + '&media=' + encodeURIComponent('https://media.example/given'));
+  expect(await trackText(page)).toBe(PUBLISHED_VTT);
+});

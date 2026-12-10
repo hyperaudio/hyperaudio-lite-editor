@@ -21,6 +21,12 @@ async function mockNetwork(page) {
     writes.push(route.request().postDataJSON());
     route.fulfill({ json: { results: [] } });
   });
+  // the captions file (#899)
+  writes.captions = [];
+  await page.route(PDS + '/xrpc/com.atproto.repo.uploadBlob', (route) => {
+    writes.captions.push(route.request().postData() || '');
+    route.fulfill({ json: { blob: { $type: 'blob', ref: { $link: 'bafkreicaptionsfile' }, mimeType: 'text/vtt', size: 1 } } });
+  });
   return writes;
 }
 
@@ -65,7 +71,9 @@ test('Publish to PDS leaves struck words out, and the words around them keep the
   const writes = await mockNetwork(page);
   const times = await page.evaluate(() => [...document.querySelectorAll('#hypertranscript span[data-m]:not(.speaker)')]
     .map((s) => Number(s.dataset.m)));
-  await strikeAWord(page);
+  const { before, after } = await strikeAWord(page);
+  // as ⌘⇧X does, so the captions follow the strike
+  await page.evaluate(() => window.hyperaudioRefreshCaptionsFromTranscript());
   await page.evaluate(() => {
     const m = document.getElementById('ionosphere-publish-modal');
     m.checked = true;
@@ -82,4 +90,9 @@ test('Publish to PDS leaves struck words out, and the words around them keep the
   const { temporal } = wordsIn(records);
   // every word but the struck one, at its own time
   expect(temporal.map((t) => t.temporalSpan.start)).toEqual(times.filter((_, i) => i !== 3));
+  // and the captions published with them leave it out too (#899)
+  expect(writes.captions).toHaveLength(1);
+  expect(writes.captions[0]).not.toContain('STRUCKTOKEN');
+  expect(writes.captions[0]).toContain(before);
+  expect(writes.captions[0]).toContain(after);
 });

@@ -10,7 +10,7 @@ const PDS = 'https://pds.example';
 
 // A fake PDS. Returns the captured calls for assertions.
 async function mockNetwork(page, { badPassword = false } = {}) {
-  const calls = { session: [], writes: [] };
+  const calls = { session: [], writes: [], blobs: [] };
   await page.route('https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle*', (route) => {
     const handle = new URL(route.request().url()).searchParams.get('handle');
     route.fulfill({ json: handle === 'mark.example.com' ? { did: DID } : { error: 'InvalidRequest', message: 'Unable to resolve handle' }, status: handle === 'mark.example.com' ? 200 : 400 });
@@ -28,6 +28,12 @@ async function mockNetwork(page, { badPassword = false } = {}) {
     calls.writes.push({ auth: route.request().headers().authorization, body: route.request().postDataJSON() });
     route.fulfill({ json: { results: [] } });
   });
+  // the captions file (#899), uploaded before any record is written
+  await page.route(PDS + '/xrpc/com.atproto.repo.uploadBlob', (route) => {
+    const text = route.request().postData() || '';
+    calls.blobs.push({ auth: route.request().headers().authorization, type: route.request().headers()['content-type'], text, before: calls.writes.length });
+    route.fulfill({ json: { blob: { $type: 'blob', ref: { $link: 'bafkreicaptionsfile' }, mimeType: 'text/vtt', size: text.length } } });
+  });
   // the repo as a publish leaves it, plus a decoy talk that must survive
   const repo = {
     'tv.ionosphere.talk': ['3mvi355ibkkvn', '3mvi999decoyz'],
@@ -36,6 +42,7 @@ async function mockNetwork(page, { badPassword = false } = {}) {
     'pub.layers.segmentation.segmentation': ['3mvi355ibkkvn-segmentation-1', '3mvi355ibkkvn-temporal-1', '3mvi999decoyz-temporal-1'],
     'pub.layers.expression.expression': ['3mvi355ibkkvn-expression', '3mvi999decoyz-expression'],
     'io.hyperaud.media': ['3mvi355ibkkvn-media', '3mvi999decoyz-media'],
+    'io.hyperaud.captions': ['3mvi355ibkkvn-captions', '3mvi999decoyz-captions'],
   };
   await page.route(PDS + '/xrpc/com.atproto.repo.listRecords*', (route) => {
     const u = new URL(route.request().url());
@@ -73,7 +80,7 @@ test('publishes the record set to the resolved PDS under the real did, talk last
   await expect(page.locator('#ionosphere-app-password')).toHaveAttribute('type', 'password');
   await page.fill('#ionosphere-title', 'A talk');
   await page.click('#ionosphere-publish-btn');
-  await expect(page.locator('#ionosphere-publish-status')).toHaveText(new RegExp('^Published 7 records\\. Talk: at://' + DID + '/tv\\.ionosphere\\.talk/[a-z2-7]{13}\\. View it$'));
+  await expect(page.locator('#ionosphere-publish-status')).toHaveText(new RegExp('^Published 8 records\\. Talk: at://' + DID + '/tv\\.ionosphere\\.talk/[a-z2-7]{13}\\. View it$'));
   // …with a link to the viewer (#624), relative so it works wherever the editor is served
   const link = page.locator('#ionosphere-view-link');
   await expect(link).toHaveAttribute('target', '_blank');
@@ -86,7 +93,7 @@ test('publishes the record set to the resolved PDS under the real did, talk last
   expect(auth).toBe('Bearer jwt-1');
   expect(body.repo).toBe(DID);
   expect(body.validate).toBe(false);
-  expect(body.writes.map((w) => w.$type)).toEqual(Array(7).fill('com.atproto.repo.applyWrites#create'));
+  expect(body.writes.map((w) => w.$type)).toEqual(Array(8).fill('com.atproto.repo.applyWrites#create'));
   expect(body.writes.map((w) => w.collection)).toEqual([
     'io.hyperaud.media',             // the intro's media is a URL, so it gets a record…
     'pub.layers.expression.expression',
@@ -94,10 +101,11 @@ test('publishes the record set to the resolved PDS under the real did, talk last
     'pub.layers.segmentation.segmentation',
     'pub.layers.annotation.annotationLayer',
     'tv.ionosphere.speaker',
+    'io.hyperaud.captions',          // the captions (#899), before the talk
     'tv.ionosphere.talk',
   ]);
   expect(JSON.stringify(body)).not.toContain('REPLACE_ME');
-  const talk = body.writes[6].value;
+  const talk = body.writes[7].value;
   expect(talk.title).toBe('A talk');
   expect(talk.speakerUris).toEqual(['at://' + DID + '/tv.ionosphere.speaker/' + body.writes[5].rkey]);
   // …and the expression points at it, one hop
@@ -105,7 +113,22 @@ test('publishes the record set to the resolved PDS under the real did, talk last
   expect(mediaRec.value.url).toBe('https://lab.hyperaud.io/audio/HLEintroAudio.mp3');
   expect(mediaRec.value.mimeType).toBeUndefined();   // the player's type attribute is stale, so none is recorded
   expect(body.writes[1].value.mediaRef).toBe('at://' + DID + '/io.hyperaud.media/' + mediaRec.rkey);
-  expect(mediaRec.rkey).toBe(body.writes[6].rkey + '-media');
+  expect(mediaRec.rkey).toBe(body.writes[7].rkey + '-media');
+
+  // the captions: the player's WebVTT, uploaded first, then listed the way
+  // Bluesky lists a video's captions
+  expect(calls.blobs).toHaveLength(1);
+  expect(calls.blobs[0]).toMatchObject({ auth: 'Bearer jwt-1', type: 'text/vtt', before: 0 });
+  expect(calls.blobs[0].text).toBe(await page.evaluate(() => window.HyperaudioSave.getCaptionsVtt()));
+  expect(calls.blobs[0].text).toMatch(/^WEBVTT[\s\S]*-->/);
+  const capRec = body.writes[6];
+  expect(capRec.rkey).toBe(body.writes[7].rkey + '-captions');
+  expect(capRec.value).toMatchObject({
+    $type: 'io.hyperaud.captions',
+    talkUri: 'at://' + DID + '/tv.ionosphere.talk/' + body.writes[7].rkey,
+    mediaRef: 'at://' + DID + '/io.hyperaud.media/' + mediaRec.rkey,
+    captions: [{ lang: 'en', file: { $type: 'blob', ref: { $link: 'bafkreicaptionsfile' }, mimeType: 'text/vtt' } }],
+  });
 
   // the password is not kept; the handle and its did are
   expect(await page.evaluate(() => document.getElementById('ionosphere-app-password').value)).toBe('');
@@ -165,7 +188,7 @@ test('unpublish deletes every record of the talk, talk first, and nothing else (
   await page.fill('#ionosphere-app-password', 'abcd-efgh-ijkl-mnop');
   await page.fill('#ionosphere-talk-uri', 'at://' + DID + '/tv.ionosphere.talk/3mvi355ibkkvn');
   await page.click('#ionosphere-unpublish-btn');
-  await expect(page.locator('#ionosphere-publish-status')).toHaveText('Unpublished: 7 records removed.');
+  await expect(page.locator('#ionosphere-publish-status')).toHaveText('Unpublished: 8 records removed.');
 
   expect(calls.writes).toHaveLength(1);
   const { auth, body } = calls.writes[0];
@@ -180,6 +203,7 @@ test('unpublish deletes every record of the talk, talk first, and nothing else (
     '3mvi355ibkkvn-temporal-1',
     '3mvi355ibkkvn-expression',
     '3mvi355ibkkvn-media',
+    '3mvi355ibkkvn-captions',
   ]);
   expect(JSON.stringify(body)).not.toContain('decoy');
   await expect(page.locator('#ionosphere-app-password')).toHaveValue('');
@@ -202,7 +226,7 @@ test('the talk just published is offered for unpublish, and remembered per proje
   await page.fill('#ionosphere-handle', 'mark.example.com');
   await page.fill('#ionosphere-app-password', 'abcd-efgh-ijkl-mnop');
   await page.click('#ionosphere-publish-btn');
-  await expect(page.locator('#ionosphere-publish-status')).toHaveText(/^Published 7 records/);
+  await expect(page.locator('#ionosphere-publish-status')).toHaveText(/^Published 8 records/);
   const uri = await page.inputValue('#ionosphere-talk-uri');
   expect(uri.startsWith('at://' + DID + '/tv.ionosphere.talk/')).toBe(true);
 
@@ -295,4 +319,69 @@ test('a talk with a media record brings its media along, into the player on impo
   await page.fill('#ionosphere-import-uri', exp.talkUri);
   await page.click('#ionosphere-import-btn');
   await expect.poll(() => page.evaluate(() => document.getElementById('hyperplayer').src)).toBe('https://media.example/talk.mp4');
+});
+
+test('a transcript with no captions publishes without uploading any (#899)', async ({ page }) => {
+  const calls = await mockNetwork(page);
+  // captions taken off the transcript and then emptied, so none are left
+  await page.evaluate(() => {
+    updateCaptionsFromTranscript = false;
+    document.getElementById('hyperplayer-vtt').removeAttribute('src');
+  });
+  await openPublish(page);
+  await page.fill('#ionosphere-handle', 'mark.example.com');
+  await page.fill('#ionosphere-app-password', 'abcd-efgh-ijkl-mnop');
+  await page.click('#ionosphere-publish-btn');
+  await expect(page.locator('#ionosphere-publish-status')).toHaveText(/^Published 7 records/);
+  expect(calls.blobs).toHaveLength(0);
+  expect(calls.writes[0].body.writes.map((w) => w.collection)).not.toContain('io.hyperaud.captions');
+});
+
+// What's published is the captions as they stand: hand edits made in the
+// Captions view, and words just typed into the transcript.
+async function publishNow(page) {
+  await openPublish(page);
+  await page.fill('#ionosphere-handle', 'mark.example.com');
+  await page.fill('#ionosphere-app-password', 'abcd-efgh-ijkl-mnop');
+  await page.click('#ionosphere-publish-btn');
+  await expect(page.locator('#ionosphere-publish-status')).toHaveText(/^Published 8 records/);
+}
+
+test('captions edited by hand are published with the edit (#899)', async ({ page }) => {
+  const calls = await mockNetwork(page);
+  await page.evaluate(() => localStorage.setItem('noCaptionAlert', 'true'));
+  await page.click('#caption-editor-btn');
+  const area = page.locator('#captions-display .caption textarea.lines').first();
+  await area.fill('Zebra crossing');
+  await area.blur();
+  await page.click('#transcript-editor-btn');
+  await publishNow(page);
+  expect(calls.blobs[0].text).toContain('Zebra crossing');
+});
+
+test('a word just typed into the transcript is in the published captions (#899)', async ({ page }) => {
+  const calls = await mockNetwork(page);
+  // the sign-in filled in first, so Publish can go the moment the word is typed
+  await openPublish(page);
+  await page.fill('#ionosphere-handle', 'mark.example.com');
+  await page.fill('#ionosphere-app-password', 'abcd-efgh-ijkl-mnop');
+  await page.evaluate(() => { document.getElementById('ionosphere-publish-modal').checked = false; });
+  await page.evaluate(() => {
+    const span = document.querySelectorAll('#hypertranscript span[data-m]:not(.speaker)')[2];
+    const range = document.createRange();
+    range.setStart(span.firstChild, 0);
+    range.collapse(true);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    document.getElementById('hypertranscript').focus();
+  });
+  await page.keyboard.type('Quokka ');
+  const trackHadIt = await page.evaluate(() => {
+    const had = window.HyperaudioSave.getCaptionsVtt().includes('Quokka');
+    document.getElementById('ionosphere-publish-btn').click();
+    return had;
+  });
+  await expect(page.locator('#ionosphere-publish-status')).toHaveText(/^Published 8 records/);
+  expect(trackHadIt).toBe(false);   // the case under test: the track hadn't caught up yet
+  expect(calls.blobs[0].text).toContain('Quokka');
 });
