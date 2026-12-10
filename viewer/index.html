@@ -158,6 +158,31 @@
         window.viewerCaptions = vtt !== null ? 'published' : 'made';
       }
 
+      // A video file in a PDS can't be sought in Chrome until it has all
+      // loaded: the PDS doesn't send part of a file on request. A video posted
+      // to Bluesky also has an HLS stream, under the same account and file
+      // ID, which can (#905). So for a PDS file, ask for that stream and play
+      // it if it's there, and the file otherwise.
+      function blueskyStreamFor(url) {
+        let u;
+        try { u = new URL(url); } catch (e) { return null; }
+        if (!/\/xrpc\/com\.atproto\.sync\.getBlob$/.test(u.pathname)) return null;
+        const did = u.searchParams.get('did') || '';
+        const cid = u.searchParams.get('cid') || '';
+        if (!/^did:[a-z0-9]+:[a-z0-9._:%-]+$/i.test(did) || !/^[a-z0-9]+$/i.test(cid)) return null;
+        return 'https://video.cdn.bsky.app/hls/' + did + '/' + cid + '/playlist.m3u8';
+      }
+      async function playableAddress(url) {
+        const stream = blueskyStreamFor(url);
+        if (stream === null) return url;
+        try {
+          const init = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(5000) } : {};
+          const res = await fetch(stream, init);
+          if (res.ok && /^#EXTM3U/.test((await res.text()).replace(/^\uFEFF/, '').trimStart())) return stream;
+        } catch (e) { /* the file, below */ }
+        return url;
+      }
+
       async function view(talkUri, mediaParam) {
         status.classList.remove('error');
         status.textContent = 'Reading the talk…';
@@ -197,7 +222,12 @@
           // Not awaited here: the transcript needn't wait for hls.js to load.
           // The captions do, below.
           status.textContent = '';
-          attached = attachMediaPlayback(player, mediaUrl, isHlsUrl(mediaUrl)).catch((err) => {
+          // ?media= is played as given; the talk's own media may have a stream
+          attached = (async () => {
+            const playUrl = mediaParam ? mediaUrl : await playableAddress(mediaUrl);
+            window.viewerMediaUrl = playUrl;
+            await attachMediaPlayback(player, playUrl, isHlsUrl(playUrl));
+          })().catch((err) => {
             status.textContent = 'This media can\u2019t be played here: ' + (err && err.message ? err.message : String(err));
           });
           show('hyperplayer', true);
