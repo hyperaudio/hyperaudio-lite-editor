@@ -1137,9 +1137,11 @@ test('exporting reports progress, and clears it when the download arrives (#502)
 
 test('a second export while one is running says so rather than nothing (#502)', async ({ page }, testInfo) => {
   const dialogs = [];
-  // 10 minutes of audio: packing has to still be running when the hold is
-  // checked, which is the whole condition the hold exists for
-  await openFixture(page, testInfo, dialogs, null, null, 600);
+  // 30 minutes of audio: packing has to still be running when the hold is
+  // checked, 0.4 s later, which is the whole condition the hold exists for.
+  // 10 minutes was packed within that on a fast machine, and the test failed
+  // with the pill already gone.
+  await openFixture(page, testInfo, dialogs, null, null, 1800);
 
   const result = await page.evaluate(async () => {
     const first = window.HyperaudioSave.exportProject();   // deliberately not awaited
