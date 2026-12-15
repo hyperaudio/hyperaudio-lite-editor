@@ -487,8 +487,12 @@
     };
   }
 
+  // a read-only editor (#653, #910) keeps its transcript: a host can lock it
+  // with history behind it, and the transcript keeps focus after a click
+  const readOnly = () => document.documentElement.classList.contains('ha-readonly');
+
   function restore(direction, options) {
-    if (composing || captionMode() || validTranscript() === null) return false;
+    if (composing || captionMode() || readOnly() || validTranscript() === null) return false;
     clearPending();
     const nextPosition = position + direction;
     if (nextPosition < 0 || nextPosition >= entries.length) return false;

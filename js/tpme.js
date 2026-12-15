@@ -1,7 +1,7 @@
 /**
  * tpme.js
  * (C) The Hyperaudio Project
- * @version 1.3.56 — last changed in release 1.3.56
+ * @version 1.3.64 — last changed in release 1.3.64
  * @license AGPL-3.0-only
  *
  * Transcript provenance sidecars (#668): how a transcript came to be — which
@@ -524,7 +524,9 @@
     const merged = mergeEntries(current.entries, entries);
     const added = merged.length - (Array.isArray(current.entries) ? current.entries.length : 0);
     if (!s.setTpme({ entries: merged, mediaId: mine || (ids.length === 1 ? ids[0] : '') })) {
-      await say('This project is open for editing in another tab, so nothing was added here.', 'Read-only', true);
+      await say(typeof s.readOnlyReason === 'function' && s.readOnlyReason() === 'host'
+        ? 'Editing is locked, so nothing was added.'
+        : 'This project is open for editing in another tab, so nothing was added here.', 'Read-only', true);
       return false;
     }
     fillInfo();

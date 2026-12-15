@@ -3,7 +3,7 @@
  * .hyperaudio PROJECT SAVE — format, container, OPFS working copy, UI
  * ============================================================================
  *
- * @version 1.3.59 — last changed in release 1.3.59
+ * @version 1.3.64 — last changed in release 1.3.64
  *
  * Implements the .hyperaudio format v1.2 (normative spec:
  * docs/hyperaudio-format.md — originated in issue #403). 1.1 added media.kind
@@ -4372,6 +4372,8 @@
       badge.hidden = true;
       badge.addEventListener('click', () => { explainReadOnly().catch(() => {}); });
       document.body.appendChild(badge);
+      // a host may have locked the editor before the page was built (#910)
+      applyReadOnly();
     }
 
     // ⌘/Ctrl-S — the universal save gesture; capture phase beats the browser's
@@ -4716,9 +4718,21 @@
   //
   // The gate is belt and braces with the write path: this stops the user,
   // the ownership checks in saveProject/autosave stop everything else.
+  //
+  // A host app that embeds the editor can lock it too, for reasons of its
+  // own such as an expired trial (#910), with a message and an action of its
+  // own. So read-only is a set of reasons, and on while any is set: the
+  // ownership lock comes and goes with the project lock as before, and the
+  // host's stays until the host clears it, whatever project is open. Nothing
+  // in the editor lifts the host's lock. Save stays available under it, so
+  // changes made before the lock are never stranded: only the ownership lock
+  // takes Save away, since there another tab owns the saved copy.
+  const readOnlyReasons = new Set();   // 'ownership', 'host'
   let readOnly = false;
+  let hostLock = null;                 // { message, actionLabel, onAction }
+  const SAVE_CONTROL = '#project-save-btn';
   const READ_ONLY_CONTROLS = [
-    '#project-save-btn', '#strikethrough', '#replace-box', '#replace-actions button',
+    SAVE_CONTROL, '#strikethrough', '#replace-box', '#replace-actions button',
     '#show-speakers', '#show-timecodes', '#remove-gaps-enabled', '#remove-gaps-threshold',
     '#remove-gaps-buffer', '#regenerate-float-btn',
     // a caption's text and times, and insert, merge and delete — not Play
@@ -4738,8 +4752,9 @@
       if (t.getAttribute('contenteditable') !== want) t.setAttribute('contenteditable', want);
     }
     READ_ONLY_CONTROLS.forEach((selector) => {
+      const gate = readOnly && (selector !== SAVE_CONTROL || readOnlyReasons.has('ownership'));
       document.querySelectorAll(selector).forEach((el) => {
-        if (readOnly) {
+        if (gate) {
           if (el.dataset.readOnlyDisabled === '1') return;   // already gated
           if (el.disabled) return;                          // disabled for its own reasons
           el.dataset.readOnlyDisabled = '1';
@@ -4756,18 +4771,62 @@
       document.documentElement.classList.toggle('ha-readonly', readOnly);
     }
     const badge = document.getElementById('project-readonly-badge');
-    if (badge !== null && badge.hidden === readOnly) badge.hidden = !readOnly;
+    if (badge !== null) {
+      if (badge.hidden === readOnly) badge.hidden = !readOnly;
+      // the host's reason is the one to explain while it lasts: closing the
+      // other tab would not make this one editable
+      const why = hostLock !== null
+        ? 'Read-only: ' + hostLock.message
+        : 'Read-only: this project is being edited in another tab. Why?';
+      if (badge.getAttribute('aria-label') !== why) badge.setAttribute('aria-label', why);
+    }
   }
   // What the indicator says when clicked: the state, and the ways out of it.
   function explainReadOnly() {
+    if (hostLock !== null) {
+      const lock = hostLock;
+      const act = typeof lock.onAction === 'function' && lock.actionLabel !== '';
+      return projectDialog(lock.message, {
+        title: 'Read-only', warning: true,
+        confirmLabel: act ? lock.actionLabel : 'OK',
+        cancel: act, cancelLabel: 'Close',
+      }).then((chosen) => {
+        if (chosen === true && act && hostLock === lock) {
+          try { lock.onAction(); } catch (e) { console.warn('hyperaudio-save: host lock action failed', e); }
+        }
+      });
+    }
     return projectDialog(
       'This project is open for editing in another tab or window, so this tab can view and play it but not change it. Only one tab edits a project at a time, so two copies can never overwrite each other.'
       + '\n\nTo edit here, close the other tab: this one takes over automatically and shows the latest saved version. Or open a different project from Recents — the limit is per project, not per tab.',
       { title: 'Read-only', warning: true, cancelButton: false, confirmLabel: 'OK' });
   }
-  function setReadOnly(on) {
-    readOnly = on === true;
+  function setReason(reason, on) {
+    if (on === true) readOnlyReasons.add(reason);
+    else readOnlyReasons.delete(reason);
+    readOnly = readOnlyReasons.size > 0;
     applyReadOnly();
+  }
+  // the ownership lock (#653): set and cleared with the project lock
+  function setReadOnly(on) { setReason('ownership', on); }
+  // The host's lock (#910). message is plain text, shown when the indicator
+  // is clicked; actionLabel and onAction, both optional, put the host's own
+  // button in that dialog. Locking again replaces the message. Neither call
+  // changes the project or marks it as modified.
+  function lockForHost(opts) {
+    const o = opts || {};
+    const message = typeof o.message === 'string' && o.message.trim() !== ''
+      ? o.message.trim() : 'Editing is locked.';
+    hostLock = Object.freeze({
+      message,
+      actionLabel: typeof o.actionLabel === 'string' ? o.actionLabel.trim() : '',
+      onAction: typeof o.onAction === 'function' ? o.onAction : null,
+    });
+    setReason('host', true);
+  }
+  function unlockForHost() {
+    hostLock = null;
+    setReason('host', false);
   }
   // the caption editor rebuilds its rows, and the transcript is re-enabled by
   // the loader on its way out: both re-apply the gate
@@ -4904,6 +4963,17 @@
   // Expose a small public API for other modules / the console.
   window.HyperaudioSave = {
     saveProject,     // silent OPFS commit (⌘S / the navbar button)
+    // A host app's lock on editing (#910): lockForHost({ message,
+    // actionLabel, onAction }) makes the editor read-only until
+    // unlockForHost(). The read-only indicator shows, and clicking it shows
+    // the message, with the host's action as a button when given. The user
+    // cannot lift it, and playback, search, copy, export and Save still work.
+    lockForHost,
+    unlockForHost,
+    isReadOnly: () => readOnly,
+    // why, for a module turning an action away: 'host' while the host's lock
+    // lasts, else 'ownership' while another tab owns the project, else null
+    readOnlyReason: () => (hostLock !== null ? 'host' : (readOnlyReasons.has('ownership') ? 'ownership' : null)),
     exportProject,   // build + download a portable .hyperaudio
     buildFlattenedProjectBlob, // #455: fresh container around a rendered export (media-export modal)
     // export naming and any future UI read the title through here. With no
