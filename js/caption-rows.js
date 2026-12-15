@@ -12,7 +12,7 @@
  *  - the row menu: insert, merge and delete, with merge withheld on the
  *    last row, and the menu closed by a click elsewhere or Escape
  *  - the editor follows the media: the playing cue is marked and kept in
- *    view, and clicking a time seeks there
+ *    view (clicking a time only puts the cursor there, #913)
  *  - two captions that overlap in time are marked at the times that meet
  *  - the text: Enter moves to the second line and a third line is refused,
  *    and a pasted third line folds onto the second
@@ -41,7 +41,6 @@
     const altGr = typeof event.getModifierState === 'function' && event.getModifierState('AltGraph');
     return event.altKey && !event.ctrlKey && !altGr;
   };
-  const OUT_LEAD = 0.1;         // seeking to an Out lands just before it, as seekTo does
 
   const display = () => document.getElementById('captions-display');
   const player = () => document.getElementById('hyperplayer');
@@ -278,17 +277,9 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attach);
   else attach();
 
-  // clicking a time seeks there (an Out, just before it), as the cue buttons do
-  document.addEventListener('click', (event) => {
-    const input = event.target;
-    if (!(input instanceof HTMLInputElement) || rowOf(input) === null) return;
-    const isEnd = input.classList.contains('end');
-    if (!isEnd && !input.classList.contains('start')) return;
-    const at = seconds(input.value);
-    const p = player();
-    if (p === null || !Number.isFinite(at)) return;
-    p.currentTime = Math.max(0, isEnd ? at - OUT_LEAD : at);
-  });
+  // Clicking a time only puts the cursor there (#913). It used to seek
+  // too, as Go to In and Go to Out do, but then Ctrl+[ and Ctrl+] copied the
+  // caption's own time back, and typing a correction jumped playback.
 
   /* ---- captions that overlap in time ------------------------------------- */
 

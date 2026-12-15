@@ -116,16 +116,18 @@ test('while a row is being edited the view stays put', async ({ page }) => {
   expect(await page.evaluate(() => document.querySelector('.transcript-holder').scrollTop)).toBe(before);
 });
 
-test('clicking a time seeks there, an Out just before it', async ({ page }) => {
+// #913: it used to seek, so Ctrl+[ and Ctrl+] then copied the caption's own
+// time back. Go to In and Go to Out still move the playhead.
+test('clicking a time leaves the playhead where it is', async ({ page }) => {
   await openCaptions(page);
   await fakeClock(page);
-  const start = await nthStart(page, 2);
+  await tick(page, 42.25);
   await page.locator(`${ROW}:nth-child(3) .start`).click();
-  expect(await clock(page)).toBeCloseTo(start, 3);
-  const end = await page.evaluate(() => window.CaptionRows.seconds(
-    document.querySelectorAll('#captions-display .caption')[2].querySelector('.end').value));
   await page.locator(`${ROW}:nth-child(3) .end`).click();
-  expect(await clock(page)).toBeCloseTo(end - 0.1, 3);
+  expect(await clock(page)).toBe(42.25);
+  // and the In key takes the playhead's time, not the caption's own
+  await page.keyboard.press(await page.evaluate(() => (/Mac/.test(navigator.platform) ? 'Control' : 'Alt')) + '+BracketLeft');
+  await expect(page.locator(`${ROW}:nth-child(3) .start`)).toHaveValue('00:00:42.250');
 });
 
 test('Enter moves to the second line, and a third line is refused', async ({ page }) => {
