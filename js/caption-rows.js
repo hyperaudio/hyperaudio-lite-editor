@@ -17,8 +17,9 @@
  *  - the text: Enter moves to the second line and a third line is refused,
  *    and a pasted third line folds onto the second
  *  - the keyboard: Ctrl+[ and Ctrl+] on a Mac, Alt+[ and Alt+] elsewhere,
- *    set In and Out from the playhead, and Alt+Up and Alt+Down nudge a
- *    focused time by a tenth of a second
+ *    set In and Out from the playhead, on the caption last clicked into
+ *    (#908) until Esc lets them follow the playhead again, and Alt+Up and Alt+Down nudge a focused time by a tenth of a
+ *    second
  *
  * Without this script the rows still type, play and seek as before, and the
  * menu's items do nothing.
@@ -170,14 +171,50 @@
     if (!event.isComposing && foldLines(area)) edited();
   });
 
+  // The caption the keys below go to once the cursor has left it (#908).
+  // Clicking play or the seek bar takes the cursor out of the caption being
+  // fixed, and the keys then went to the caption at the playhead, which is
+  // often the one before it. So the last caption clicked into stays the
+  // keys' caption, and is marked, until another is clicked into. pointerdown
+  // as well as focusin: Safari doesn't focus a button that is clicked.
+  let chosen = null;
+  const choose = (row) => {
+    if (row === null || row === chosen) return;
+    if (chosen !== null) chosen.classList.remove('caption-chosen');
+    chosen = row;
+    row.classList.add('caption-chosen');
+  };
+  // gone when the rows are built again, or the Captions view is left
+  const chosenRow = () => (chosen !== null && chosen.isConnected ? chosen : null);
+  document.addEventListener('pointerdown', (event) => choose(rowOf(event.target)), true);
+  document.addEventListener('focusin', (event) => choose(rowOf(event.target)));
+  // Esc, with the cursor outside the captions, lets the keys follow the
+  // playhead again, for setting each caption's end while listening through.
+  // Not while a dialog or a caption's menu is open, or the cursor is in a
+  // text box: Esc closes or clears those first.
+  const release = () => {
+    if (chosen !== null) chosen.classList.remove('caption-chosen');
+    chosen = null;
+  };
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || chosenRow() === null) return;
+    const target = event.target;
+    if (rowOf(target) !== null) return;
+    // a text box, not the seek bar, which is an input too
+    if (target instanceof Element && target.matches('textarea, input:not([type]), input[type="text"], input[type="search"], [contenteditable="true"]')) return;
+    if (document.querySelector('.modal-toggle:checked, .modal.modal-open, details.caption-menu[open]') !== null) return;
+    release();
+  });
+
   document.addEventListener('keydown', (event) => {
     const target = event.target;
     // Ctrl+[ and Ctrl+] on a Mac, Alt+[ and Alt+] elsewhere: In and Out from
-    // the playhead, for the row being edited or else the row that is playing.
+    // the playhead, for the row being edited, else the row last clicked
+    // into, else the row that is playing.
     // First, since the text box takes the other keys below.
     if (playheadModifier(event) && (event.code === 'BracketLeft' || event.code === 'BracketRight')) {
       if (display() === null) return;
-      const row = rowOf(document.activeElement) || display().querySelector('.caption-current');
+      const row = rowOf(document.activeElement) || chosenRow() || display().querySelector('.caption-current');
       if (row === null) return;
       event.preventDefault();
       fromPlayhead(row, event.code === 'BracketLeft' ? 'start' : 'end');
