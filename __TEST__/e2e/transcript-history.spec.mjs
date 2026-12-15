@@ -328,7 +328,7 @@ test('caption mode is a no-op and the controls stay unique and accessible', asyn
   await expect(page.locator('#transcript-undo')).toBeEnabled();
   await expect(page.locator('#transcript-undo')).toHaveCount(1);
   await expect(page.locator('#transcript-redo')).toHaveCount(1);
-  await expect(page.locator('#transcript-undo')).toHaveAttribute('aria-label', 'Undo transcript edit');
+  await expect(page.locator('#transcript-undo')).toHaveAttribute('aria-label', 'Undo');
 });
 
 // The ↶/↷ buttons became touch-only when they left the top bar for the
