@@ -1,7 +1,7 @@
 /**
  * caption-rows.js
  * (C) The Hyperaudio Project
- * @version 1.3.60 — last changed in release 1.3.60
+ * @version 1.3.64 — last changed in release 1.3.64
  * @license AGPL-3.0-only
  *
  * What a caption row does beyond being typed into (#773). The rows are built
@@ -76,9 +76,13 @@
     if (typeof window.captionChange === 'function') window.captionChange();
   };
 
+  // a read-only editor (#653, #910) has its time boxes disabled, but the keys
+  // below reach a row by the playhead as well as by focus
+  const readOnly = () => document.documentElement.classList.contains('ha-readonly');
+
   const setTime = (row, which, value) => {
     const input = row.querySelector(which === 'end' ? '.end' : '.start');
-    if (input === null || !Number.isFinite(value)) return;
+    if (input === null || !Number.isFinite(value) || readOnly()) return;
     input.value = timecode(value);
     edited();
   };
