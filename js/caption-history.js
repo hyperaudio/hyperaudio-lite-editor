@@ -136,6 +136,10 @@
     restoring = true;
     try {
       if (typeof window.captionChange === 'function') window.captionChange();
+      // the copy the view is rebuilt from is refreshed by a change event,
+      // which writing values doesn't fire: without it, leaving the view and
+      // coming back brought the undone edit back
+      root.dispatchEvent(new Event('change', { bubbles: true }));
     } finally {
       restoring = false;
     }

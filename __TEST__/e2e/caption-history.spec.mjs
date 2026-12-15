@@ -91,7 +91,8 @@ test('undo in the search box is the search box’s own', async ({ page }) => {
   const typed = await state(page);
   await page.locator('#search-box').click();
   await page.keyboard.type('abc');
-  await page.keyboard.press('Meta+z');
+  // the platform's own undo key, so the box's native undo runs on Linux too
+  await page.keyboard.press('ControlOrMeta+z');
   expect(await state(page)).toEqual(typed);
   // and the search box's own undo still works
   expect(await page.inputValue('#search-box')).not.toBe('abc');
@@ -148,4 +149,21 @@ test.describe('on a touch screen', () => {
     await redo.tap();
     expect((await state(page)).length).toBe(before.length - 1);
   });
+});
+
+test('an undone edit stays undone after a trip to the transcript and back', async ({ page }) => {
+  await openCaptions(page);
+  const before = await state(page);
+  const box = row(page, 2).locator('textarea.lines');
+  await box.click();
+  await page.keyboard.type('Z');
+  await page.keyboard.press('Tab');     // leaving the box commits the change
+  await page.locator('#playbar-seek').focus();
+  await page.keyboard.press('Meta+z');
+  expect(await state(page)).toEqual(before);
+  await page.click('#transcript-editor-btn');
+  await page.click('#caption-editor-btn');
+  await page.waitForSelector(ROW);
+  expect(await state(page)).toEqual(before);
+  expect(await track(page)).not.toContain('Z');
 });
