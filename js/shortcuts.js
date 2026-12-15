@@ -126,9 +126,13 @@
     list.appendChild(table);
   }
 
-  // where ? is a character, not a shortcut
+  // where ? is a character, not a shortcut: a text box. The seek bar, a
+  // toggle or a menu is a form control too, but types nothing, and the
+  // cursor is often left on one after using the player.
+  const TEXT_INPUT = 'input:not([type]), input[type="text"], input[type="search"], input[type="email"], '
+    + 'input[type="url"], input[type="tel"], input[type="password"], input[type="number"]';
   const typingIn = (el) => el instanceof Element
-    && (el.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null
+    && (el.closest(`${TEXT_INPUT}, textarea, [contenteditable]:not([contenteditable="false"])`) !== null
       || el.isContentEditable === true);
 
   // another dialog, or the tour, already has the screen
