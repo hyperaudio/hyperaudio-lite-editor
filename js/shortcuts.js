@@ -66,8 +66,9 @@
           sep: '/',
           text: 'In a start or end time, move it a tenth of a second later or earlier',
         },
+        { keys: [['Esc']], text: 'Go back to setting times on the caption at the playhead' },
       ],
-      note: 'Start and end go on the caption you’re typing in. If you aren’t typing in one, they go on the caption at the playhead.',
+      note: 'Start and end go on the caption you last clicked into, marked with a dashed outline. If you haven’t clicked into one, or after Esc, they go on the caption at the playhead.',
     },
   ];
 

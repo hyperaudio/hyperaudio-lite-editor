@@ -192,6 +192,44 @@ test('In and Out are set from the playhead with Alt and a bracket on Windows, no
   await expect(page.locator(`${ROW}:nth-child(2) .start`)).toHaveValue('00:01:15.500');
 });
 
+// #908: clicking play or the seek bar takes the cursor out of the caption,
+// and the keys then went to the caption at the playhead, often the one
+// before. They go to the caption last clicked into, until another is.
+test('the keys go to the caption last clicked into, after the player takes the cursor', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }));
+  await openCaptions(page);
+  await fakeClock(page);
+  const row = (n) => page.locator(`${ROW}:nth-child(${n})`);
+  const startOf = (n) => row(n).locator('.start').inputValue();
+  const first = await startOf(1);
+  await row(2).locator('textarea.lines').click();
+  await expect(row(2)).toHaveClass(/caption-chosen/);
+  // the player takes the cursor, and the playhead is inside the caption before
+  await page.locator('#playbar-seek').focus();
+  await tick(page, (await nthStart(page, 0)) + 0.1);
+  await expect(row(1)).toHaveClass(/caption-current/);
+  await page.keyboard.press('Control+BracketLeft');
+  const at = await clock(page);
+  await expect(row(2).locator('.start')).toHaveValue(await page.evaluate((t) => {
+    const two = (n) => String(n).padStart(2, '0');
+    const h = Math.floor(t / 3600); const m = Math.floor((t % 3600) / 60); const sec = t - h * 3600 - m * 60;
+    return `${two(h)}:${two(m)}:${sec.toFixed(3).padStart(6, '0')}`;
+  }, at));
+  expect(await startOf(1)).toBe(first);
+  // clicking into another caption makes it the keys' caption
+  await row(3).locator('.play').click();
+  await expect(row(3)).toHaveClass(/caption-chosen/);
+  await expect(row(2)).not.toHaveClass(/caption-chosen/);
+  // Esc, with the cursor on the player, lets the keys follow the playhead
+  await page.locator('#playbar-seek').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator(`${ROW}.caption-chosen`)).toHaveCount(0);
+  const third = await startOf(3);
+  await page.keyboard.press('Control+BracketLeft');
+  expect(await startOf(1)).not.toBe(first);
+  expect(await startOf(3)).toBe(third);
+});
+
 test('Alt+Up and Alt+Down nudge a focused time by a tenth of a second', async ({ page }) => {
   await openCaptions(page);
   const start = page.locator(`${ROW}:nth-child(2) .start`);

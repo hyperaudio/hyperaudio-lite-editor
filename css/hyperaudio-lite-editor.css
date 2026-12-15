@@ -2341,6 +2341,11 @@ html.ha-transcribing #upload-transcribe-btn {
   background: oklch(var(--p) / 0.07);
   border-left-color: oklch(var(--p));
 }
+/* the caption Ctrl+[ and Ctrl+] go to, the one last clicked into (#908) */
+#captions-display .caption.caption-chosen {
+  outline: 1px dashed oklch(var(--p) / 0.45);
+  outline-offset: -1px;
+}
 .caption-play { grid-area: play; align-self: start; margin-top: 6px; }
 /* In, the arrow, Out, the cue button before each time */
 .caption-times {
