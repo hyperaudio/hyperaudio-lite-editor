@@ -40,6 +40,17 @@ test('? is typed, not a shortcut, in the transcript and in text fields', async (
   expect(await page.inputValue('#search-box')).toBe('?');
 });
 
+test('? opens the list from the seek bar and a toggle, which type nothing', async ({ page }) => {
+  await load(page);
+  for (const control of ['#playbar-seek', '#show-speakers']) {
+    await page.locator(control).focus();
+    await page.keyboard.press('Shift+Slash');
+    expect(await isOpen(page), control).toBe(true);
+    await page.keyboard.press('Escape');
+    expect(await isOpen(page)).toBe(false);
+  }
+});
+
 test('? does nothing while another dialog is open', async ({ page }) => {
   await load(page);
   await page.evaluate(() => { document.getElementById('info-modal').checked = true; });
