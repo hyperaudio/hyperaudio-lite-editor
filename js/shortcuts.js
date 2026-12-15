@@ -14,7 +14,8 @@
  *
  * The list is written here, not in the page, so the keys match the platform:
  * ⌘ on a Mac, Ctrl elsewhere. The modules that own the shortcuts are
- * editor-audio-cut.js (strike out), transcript-history.js (undo and redo),
+ * editor-audio-cut.js (strike out), transcript-history.js and
+ * caption-history.js (undo and redo),
  * hyperaudio-save.js (save), find-replace.js (search and replace) and
  * caption-rows.js (the Captions view). A shortcut added there belongs here too.
  *
@@ -40,10 +41,10 @@
     {
       title: 'In the transcript',
       rows: [
-        { keys: [mac(['⌘', 'Z'], ['Ctrl', 'Z'])], text: 'Undo' },
+        { keys: [mac(['⌘', 'Z'], ['Ctrl', 'Z'])], text: 'Undo, here and in the Captions view' },
         {
           keys: IS_MAC ? [['⌘', '⇧', 'Z']] : [['Ctrl', 'Shift', 'Z'], ['Ctrl', 'Y']],
-          text: 'Redo',
+          text: 'Redo, here and in the Captions view',
         },
         { keys: [mac(['⌘', '⇧', 'X'], ['Ctrl', 'Shift', 'X'])], text: 'Strike out the selected words, or put them back' },
       ],

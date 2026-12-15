@@ -84,6 +84,8 @@
   const setTime = (row, which, value) => {
     const input = row.querySelector(which === 'end' ? '.end' : '.start');
     if (input === null || !Number.isFinite(value) || readOnly()) return;
+    // the list as it was, for undo (#535)
+    if (window.captionHistory) window.captionHistory.before('time');
     input.value = timecode(value);
     edited();
   };
@@ -110,6 +112,7 @@
     const menu = button.closest('details');
     if (menu !== null) menu.open = false;
     const action = actions[button.getAttribute('data-caption-action')];
+    if (action && window.captionHistory) window.captionHistory.before('rows');   // for undo (#535)
     if (action) action(row, button);
   });
 

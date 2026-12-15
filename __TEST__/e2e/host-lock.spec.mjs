@@ -128,6 +128,21 @@ test('locked, undo and redo leave the transcript alone', async ({ page }) => {
   expect(before).toContain('zz');
 });
 
+test('locked, a caption edit isn\u2019t undone', async ({ page }) => {
+  await load(page);
+  await page.click('#caption-editor-btn');
+  await page.waitForSelector('#captions-display .caption textarea.lines');
+  const box = page.locator('#captions-display .caption:nth-child(2) textarea.lines');
+  await box.click();
+  await page.keyboard.type('Q');
+  const typed = await box.inputValue();
+  await lock(page);
+  await page.locator('#playbar-seek').focus();
+  const mod = await page.evaluate(() => (/Mac/.test(navigator.platform) ? 'Meta' : 'Control'));
+  await page.keyboard.press(`${mod}+z`);
+  expect(await box.inputValue()).toBe(typed);
+});
+
 test('locked, Save still saves changes made before the lock', async ({ page }) => {
   await load(page);
   const word = page.locator('#hypertranscript span[data-m]:not(.speaker)').first();

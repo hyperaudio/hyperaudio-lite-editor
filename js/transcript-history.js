@@ -215,13 +215,24 @@
     return a.anchor === b.anchor && a.focus === b.focus && a.backward === b.backward;
   }
 
+  // In the Captions view the buttons undo caption edits, through the
+  // captions' own history (caption-history.js, #535), when it is there
+  const captions = () => (captionMode() && window.captionHistory ? window.captionHistory : null);
+
   function updateControls() {
-    const disabled = captionMode() || validTranscript() === null;
     const undoButton = document.getElementById('transcript-undo');
     const redoButton = document.getElementById('transcript-redo');
+    const c = captions();
+    if (c !== null) {
+      if (undoButton) undoButton.disabled = !c.canUndo();
+      if (redoButton) redoButton.disabled = !c.canRedo();
+      return;
+    }
+    const disabled = captionMode() || validTranscript() === null;
     if (undoButton) undoButton.disabled = disabled || position <= 0;
     if (redoButton) redoButton.disabled = disabled || position < 0 || position >= entries.length - 1;
   }
+  document.addEventListener('hyperaudioCaptionHistoryChanged', () => updateControls());
 
   function entryAfterSelection(entry) {
     return entry.kind === 'paragraph' ? entry.afterSelection : entry.selection;
@@ -776,7 +787,7 @@
     undo.type = 'button';
     undo.className = 'btn btn-square btn-ghost tooltip';
     undo.dataset.tip = 'Undo';
-    undo.setAttribute('aria-label', 'Undo transcript edit');
+    undo.setAttribute('aria-label', 'Undo');
     undo.style.marginRight = '4px';
     // House icon style (#524 follow-up): the same Lucide stroke family as the
     // corner ⓘ/copy buttons, not a typographic glyph.
@@ -786,13 +797,13 @@
     redo.type = 'button';
     redo.className = 'btn btn-square btn-ghost tooltip';
     redo.dataset.tip = 'Redo';
-    redo.setAttribute('aria-label', 'Redo transcript edit');
+    redo.setAttribute('aria-label', 'Redo');
     redo.style.marginRight = '4px';
     redo.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg>';
     strike.parentNode.insertBefore(redo, strike);
     strike.parentNode.insertBefore(undo, redo);
-    undo.addEventListener('click', () => restore(-1, { focus: true }));
-    redo.addEventListener('click', () => restore(1, { focus: true }));
+    undo.addEventListener('click', () => { const c = captions(); if (c !== null) c.undo(); else restore(-1, { focus: true }); });
+    redo.addEventListener('click', () => { const c = captions(); if (c !== null) c.redo(); else restore(1, { focus: true }); });
     document.getElementById('caption-editor-btn').addEventListener('click', updateControls);
     document.getElementById('transcript-editor-btn').addEventListener('click', updateControls);
   }
