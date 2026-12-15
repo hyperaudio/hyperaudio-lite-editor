@@ -1,7 +1,7 @@
 /**
  * caption-rows.js
  * (C) The Hyperaudio Project
- * @version 1.3.60 — last changed in release 1.3.60
+ * @version 1.3.64 — last changed in release 1.3.64
  * @license AGPL-3.0-only
  *
  * What a caption row does beyond being typed into (#773). The rows are built
@@ -12,13 +12,14 @@
  *  - the row menu: insert, merge and delete, with merge withheld on the
  *    last row, and the menu closed by a click elsewhere or Escape
  *  - the editor follows the media: the playing cue is marked and kept in
- *    view, and clicking a time seeks there
+ *    view (clicking a time only puts the cursor there, #913)
  *  - two captions that overlap in time are marked at the times that meet
  *  - the text: Enter moves to the second line and a third line is refused,
  *    and a pasted third line folds onto the second
  *  - the keyboard: Ctrl+[ and Ctrl+] on a Mac, Alt+[ and Alt+] elsewhere,
- *    set In and Out from the playhead, and Alt+Up and Alt+Down nudge a
- *    focused time by a tenth of a second
+ *    set In and Out from the playhead, on the caption last clicked into
+ *    (#908) until Esc lets them follow the playhead again, and Alt+Up and Alt+Down nudge a focused time by a tenth of a
+ *    second
  *
  * Without this script the rows still type, play and seek as before, and the
  * menu's items do nothing.
@@ -40,7 +41,6 @@
     const altGr = typeof event.getModifierState === 'function' && event.getModifierState('AltGraph');
     return event.altKey && !event.ctrlKey && !altGr;
   };
-  const OUT_LEAD = 0.1;         // seeking to an Out lands just before it, as seekTo does
 
   const display = () => document.getElementById('captions-display');
   const player = () => document.getElementById('hyperplayer');
@@ -76,9 +76,15 @@
     if (typeof window.captionChange === 'function') window.captionChange();
   };
 
+  // a read-only editor (#653, #910) has its time boxes disabled, but the keys
+  // below reach a row by the playhead as well as by focus
+  const readOnly = () => document.documentElement.classList.contains('ha-readonly');
+
   const setTime = (row, which, value) => {
     const input = row.querySelector(which === 'end' ? '.end' : '.start');
-    if (input === null || !Number.isFinite(value)) return;
+    if (input === null || !Number.isFinite(value) || readOnly()) return;
+    // the list as it was, for undo (#535)
+    if (window.captionHistory) window.captionHistory.before('time');
     input.value = timecode(value);
     edited();
   };
@@ -105,6 +111,7 @@
     const menu = button.closest('details');
     if (menu !== null) menu.open = false;
     const action = actions[button.getAttribute('data-caption-action')];
+    if (action && window.captionHistory) window.captionHistory.before('rows');   // for undo (#535)
     if (action) action(row, button);
   });
 
@@ -166,14 +173,50 @@
     if (!event.isComposing && foldLines(area)) edited();
   });
 
+  // The caption the keys below go to once the cursor has left it (#908).
+  // Clicking play or the seek bar takes the cursor out of the caption being
+  // fixed, and the keys then went to the caption at the playhead, which is
+  // often the one before it. So the last caption clicked into stays the
+  // keys' caption, and is marked, until another is clicked into. pointerdown
+  // as well as focusin: Safari doesn't focus a button that is clicked.
+  let chosen = null;
+  const choose = (row) => {
+    if (row === null || row === chosen) return;
+    if (chosen !== null) chosen.classList.remove('caption-chosen');
+    chosen = row;
+    row.classList.add('caption-chosen');
+  };
+  // gone when the rows are built again, or the Captions view is left
+  const chosenRow = () => (chosen !== null && chosen.isConnected ? chosen : null);
+  document.addEventListener('pointerdown', (event) => choose(rowOf(event.target)), true);
+  document.addEventListener('focusin', (event) => choose(rowOf(event.target)));
+  // Esc, with the cursor outside the captions, lets the keys follow the
+  // playhead again, for setting each caption's end while listening through.
+  // Not while a dialog or a caption's menu is open, or the cursor is in a
+  // text box: Esc closes or clears those first.
+  const release = () => {
+    if (chosen !== null) chosen.classList.remove('caption-chosen');
+    chosen = null;
+  };
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || chosenRow() === null) return;
+    const target = event.target;
+    if (rowOf(target) !== null) return;
+    // a text box, not the seek bar, which is an input too
+    if (target instanceof Element && target.matches('textarea, input:not([type]), input[type="text"], input[type="search"], [contenteditable="true"]')) return;
+    if (document.querySelector('.modal-toggle:checked, .modal.modal-open, details.caption-menu[open]') !== null) return;
+    release();
+  });
+
   document.addEventListener('keydown', (event) => {
     const target = event.target;
     // Ctrl+[ and Ctrl+] on a Mac, Alt+[ and Alt+] elsewhere: In and Out from
-    // the playhead, for the row being edited or else the row that is playing.
+    // the playhead, for the row being edited, else the row last clicked
+    // into, else the row that is playing.
     // First, since the text box takes the other keys below.
     if (playheadModifier(event) && (event.code === 'BracketLeft' || event.code === 'BracketRight')) {
       if (display() === null) return;
-      const row = rowOf(document.activeElement) || display().querySelector('.caption-current');
+      const row = rowOf(document.activeElement) || chosenRow() || display().querySelector('.caption-current');
       if (row === null) return;
       event.preventDefault();
       fromPlayhead(row, event.code === 'BracketLeft' ? 'start' : 'end');
@@ -234,17 +277,9 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attach);
   else attach();
 
-  // clicking a time seeks there (an Out, just before it), as the cue buttons do
-  document.addEventListener('click', (event) => {
-    const input = event.target;
-    if (!(input instanceof HTMLInputElement) || rowOf(input) === null) return;
-    const isEnd = input.classList.contains('end');
-    if (!isEnd && !input.classList.contains('start')) return;
-    const at = seconds(input.value);
-    const p = player();
-    if (p === null || !Number.isFinite(at)) return;
-    p.currentTime = Math.max(0, isEnd ? at - OUT_LEAD : at);
-  });
+  // Clicking a time only puts the cursor there (#913). It used to seek
+  // too, as Go to In and Go to Out do, but then Ctrl+[ and Ctrl+] copied the
+  // caption's own time back, and typing a correction jumped playback.
 
   /* ---- captions that overlap in time ------------------------------------- */
 

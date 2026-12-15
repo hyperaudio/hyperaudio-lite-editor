@@ -20,7 +20,7 @@
  */
 'use strict';
 
-const VERSION = '1.3.63';
+const VERSION = '1.3.64';
 const PREFIX = 'hyperaudio-editor-';
 const CACHE = PREFIX + VERSION;
 // the old worker's cache. Finding it means this visitor was pinned.
@@ -50,9 +50,9 @@ const PRECACHE = [
   'js/hyperaudio-lite-extension.js', 'js/hyperaudio-lite.js',
   'js/hyperaudio-push-notification.js', 'js/hyperaudio-save.js', 'js/ionosphere-reader.js',
   'js/language-guess.js', 'js/media-export.js', 'js/media-first-frame.js',
-  'js/media-posters.js', 'js/media-unplayable.js', 'js/original-media-download.js', 'js/caption-rows.js',
+  'js/media-posters.js', 'js/media-unplayable.js', 'js/original-media-download.js', 'js/caption-rows.js', 'js/caption-history.js',
   'js/paragraph-timecodes.js', 'js/parakeet.worker.js', 'js/more-languages.worker.js',
-  'js/paragraph-rule.js', 'js/responsive.js', 'js/search-match.js', 'js/settings.js', 'js/stream-stretch.js', 'js/tour.js', 'js/tpme.js', 'js/transcribe-prefs.js', 'js/transcription-progress.js',
+  'js/paragraph-rule.js', 'js/responsive.js', 'js/search-match.js', 'js/settings.js', 'js/shortcuts.js', 'js/stream-stretch.js', 'js/tour.js', 'js/tpme.js', 'js/transcribe-prefs.js', 'js/transcription-progress.js',
   'js/transcript-bench.js', 'js/transcript-doc-export.js', 'js/transcript-gateway.js',
   'js/transcript-history.js', 'js/transcript-lifecycle.js', 'js/transcript-maintenance.js',
   'js/transcript-selection.js', 'js/selection-length.js', 'js/selection-menu.js', 'js/transcript-serializer.js', 'js/transcript-to-ionosphere.js', 'js/whisper-json-import.js',

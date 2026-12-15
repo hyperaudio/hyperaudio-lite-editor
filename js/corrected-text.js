@@ -1,7 +1,7 @@
 /**
  * corrected-text.js
  * (C) The Hyperaudio Project
- * @version 1.3.55 — last changed in release 1.3.55
+ * @version 1.3.64 — last changed in release 1.3.64
  * @license AGPL-3.0-only
  *
  * Corrected text (#845): a project's words replaced by corrected ones, each
@@ -257,7 +257,9 @@
       if (await save.library.open(id) === false) return 'The project could not be opened.';
     }
     if (document.documentElement.classList.contains('ha-readonly')) {
-      return 'This project is open for editing in another tab, so its words can’t be replaced here.';
+      return save && typeof save.readOnlyReason === 'function' && save.readOnlyReason() === 'host'
+        ? 'Editing is locked, so this project’s words can’t be replaced.'
+        : 'This project is open for editing in another tab, so its words can’t be replaced here.';
     }
     // the words live in the transcript view
     const toTranscript = document.getElementById('transcript-editor-btn');

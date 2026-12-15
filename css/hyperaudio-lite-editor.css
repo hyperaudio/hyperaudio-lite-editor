@@ -2341,6 +2341,11 @@ html.ha-transcribing #upload-transcribe-btn {
   background: oklch(var(--p) / 0.07);
   border-left-color: oklch(var(--p));
 }
+/* the caption Ctrl+[ and Ctrl+] go to, the one last clicked into (#908) */
+#captions-display .caption.caption-chosen {
+  outline: 1px dashed oklch(var(--p) / 0.45);
+  outline-offset: -1px;
+}
 .caption-play { grid-area: play; align-self: start; margin-top: 6px; }
 /* In, the arrow, Out, the cue button before each time */
 .caption-times {
@@ -2484,4 +2489,47 @@ html.ha-transcribing #upload-transcribe-btn {
   font-weight: 700;
   background: #b91c1c14;
   border-color: #b91c1c66;
+}
+
+
+/* Keyboard shortcuts (#853), js/shortcuts.js: the keys on the left, what
+   they do on the right, in groups by where they work. One table, so the
+   key column is the same width in every group. */
+#shortcuts-modal + .modal .shortcuts-table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+#shortcuts-modal + .modal .shortcuts-table td { padding: 3px 0; vertical-align: baseline; line-height: 1.4; }
+#shortcuts-modal + .modal .shortcuts-keys {
+  width: 1%;              /* as narrow as the longest combination allows */
+  min-width: 7.5rem;
+  padding-right: 16px !important;
+  font-size: 0.8rem;
+  color: oklch(var(--bc) / 0.6);
+}
+#shortcuts-modal + .modal .shortcuts-combo { white-space: nowrap; }
+#shortcuts-modal + .modal .shortcuts-heading {
+  text-align: left;
+  padding: 14px 0 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: oklch(var(--bc) / 0.6);
+}
+#shortcuts-modal + .modal kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 1px 5px;
+  margin: 0 1px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  text-align: center;
+  color: oklch(var(--bc));
+  background: oklch(var(--b2));
+  border: 1px solid oklch(var(--bc) / 0.2);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+}
+#shortcuts-modal + .modal .shortcuts-note {
+  font-size: 0.8rem;
+  color: oklch(var(--bc) / 0.6);
+  padding-top: 4px;
 }
