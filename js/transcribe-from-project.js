@@ -1,7 +1,7 @@
 /**
  * transcribe-from-project.js
  * (C) The Hyperaudio Project
- * @version 1.3.56 — last changed in release 1.3.56
+ * @version 1.3.64 — last changed in release 1.3.64
  * @license AGPL-3.0-only
  *
  * Retranscribe, from a Recents row (#677): opens the project, then the
@@ -77,6 +77,12 @@
     // media being transcribed, and closing the dialog leaves them consistent
     const opened = await save.library.open(id);
     if (opened === false) return 'The project could not be opened.';
+    // a read-only project (#653, #910) keeps its transcript
+    if (document.documentElement.classList.contains('ha-readonly')) {
+      return typeof save.readOnlyReason === 'function' && save.readOnlyReason() === 'host'
+        ? 'Editing is locked, so this project can’t be transcribed again.'
+        : 'This project is open for editing in another tab, so it can’t be transcribed again here.';
+    }
     const state = typeof save.captureState === 'function' ? save.captureState() : null;
     const media = state && state.media ? state.media : { kind: 'none' };
     if (media.kind === 'none') return 'This project has no media to transcribe.';

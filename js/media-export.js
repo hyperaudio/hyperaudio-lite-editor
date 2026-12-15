@@ -1,7 +1,7 @@
 /**
  * media-export.js
  * (C) The Hyperaudio Project
- * @version 1.3.59 — last changed in release 1.3.59
+ * @version 1.3.64 — last changed in release 1.3.64
  * @license AGPL-3.0-only
  *
  * Media export via mediabunny (#289, #291, #292): export the loaded media as
@@ -2005,17 +2005,20 @@
     if (root === null || root.querySelector('[data-m][style*="line-through"]') === null) return true;
     const save = window.HyperaudioSave;
     if (!save || typeof save.dialog !== 'function') return true;
+    // Regenerating changes the captions, so a read-only editor (#653, #910)
+    // doesn't offer it
+    const readOnly = document.documentElement.classList.contains('ha-readonly');
     const choice = await save.dialog(
       'These captions were edited or imported, so words struck out since then may still be in them. '
-      + 'They’ll be cut from the sound but may still appear in the captions.\n\n'
-      + 'Regenerating builds the captions again from the transcript, without struck words, '
-      + 'and replaces any changes made in the Captions view.',
+      + 'They’ll be cut from the sound but may still appear in the captions.'
+      + (readOnly ? '' : '\n\nRegenerating builds the captions again from the transcript, without struck words, '
+      + 'and replaces any changes made in the Captions view.'),
       {
         title: 'Struck words may still be in the captions',
         warning: true,
         // Regenerate is the default: the dialog focuses its middle button,
         // so Regenerate takes that place and Enter chooses it
-        extraLabel: 'Regenerate and export',
+        extraLabel: readOnly ? undefined : 'Regenerate and export',
         confirmLabel: 'Export as they are',
         cancelLabel: 'Cancel',
       },
