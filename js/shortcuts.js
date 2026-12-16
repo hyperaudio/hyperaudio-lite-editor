@@ -1,7 +1,7 @@
 /**
  * shortcuts.js
  * (C) The Hyperaudio Project
- * @version 1.3.64 — last changed in release 1.3.64
+ * @version 1.3.65 — last changed in release 1.3.65
  * @license AGPL-3.0-only
  *
  * A list of the editor's keyboard shortcuts (#853). Strike out's shortcut was
@@ -16,8 +16,8 @@
  * ⌘ on a Mac, Ctrl elsewhere. The modules that own the shortcuts are
  * editor-audio-cut.js (strike out), transcript-history.js and
  * caption-history.js (undo and redo),
- * hyperaudio-save.js (save), find-replace.js (search and replace) and
- * caption-rows.js (the Captions view). A shortcut added there belongs here too.
+ * hyperaudio-save.js (save), find-replace.js (search and replace),
+ * playback-keys.js (skip and play) and caption-rows.js (the Captions view). A shortcut added there belongs here too.
  *
  * Remove this file, its <script> tag, the #shortcuts-modal markup and the
  * Keyboard shortcuts row in Settings, and nothing else changes.
@@ -37,6 +37,15 @@
         { keys: [mac(['⌘', 'S'], ['Ctrl', 'S'])], text: 'Save the project' },
         { keys: [['?']], text: 'Show this list' },
       ],
+    },
+    {
+      title: 'Playing',
+      rows: [
+        { keys: [mac(['Ctrl', 'J'], ['Alt', 'J'])], text: () => `Skip back ${skipBy()}` },
+        { keys: [mac(['Ctrl', 'K'], ['Alt', 'K'])], text: 'Play or pause' },
+        { keys: [mac(['Ctrl', 'L'], ['Alt', 'L'])], text: () => `Skip forward ${skipBy()}` },
+      ],
+      note: 'They work while you type. How far they skip is in Settings ▸ Playback.',
     },
     {
       title: 'In the transcript',
@@ -73,6 +82,13 @@
     },
   ];
 
+  // the skip setting, as it is when the list is opened (#909)
+  const skipBy = () => {
+    const keys = window.HyperaudioPlaybackKeys;
+    const n = keys && typeof keys.skipSeconds === 'function' ? keys.skipSeconds() : 5;
+    return n === 1 ? '1 second' : `${n} seconds`;
+  };
+
   const toggle = () => document.getElementById('shortcuts-modal');
 
   // One table, a group to a tbody, so the key column is one width for all
@@ -108,7 +124,7 @@
           keys.appendChild(together);
         });
         const text = document.createElement('td');
-        text.textContent = row.text;
+        text.textContent = typeof row.text === 'function' ? row.text() : row.text;
         tr.append(keys, text);
         body.appendChild(tr);
       });
@@ -145,6 +161,8 @@
     const t = toggle();
     if (t === null || t.checked) return;
     returnFocus = document.activeElement;
+    const list = document.getElementById('shortcuts-list');
+    if (list !== null) render(list);   // the skip setting may have changed
     t.checked = true;
     t.dispatchEvent(new Event('change', { bubbles: true }));
     const close = document.querySelector('label[for="shortcuts-modal"]');

@@ -62,12 +62,13 @@ If you are creating an open source application under a license compatible with t
   <script src="js/hyperaudio-lite-editor-assemblyai.js?v=1.3.56"></script>
   <script src="js/hyperaudio-lite-editor-parakeet.js?v=1.3.56"></script>
   <script src="js/transcribe-prefs.js?v=1.3.52"></script>
-  <script src="js/settings.js?v=1.3.61"></script>
+  <script src="js/settings.js?v=1.3.65"></script>
   <script src="js/experimental-features.js?v=1.3.52"></script>
   <!-- the tour (#718): driver.js, vendored, and the steps -->
   <script src="js/vendor/driver-1.9.0.js"></script>
   <script src="js/tour.js?v=1.3.53"></script>
-  <script src="js/shortcuts.js?v=1.3.64"></script>
+  <script src="js/shortcuts.js?v=1.3.65"></script>
+  <script src="js/playback-keys.js?v=1.3.65"></script>
   <script src="js/transcription-progress.js?v=1.3.56"></script>
   <script src="js/hyperaudio-lite-editor-whisper.js?v=1.3.59"></script>
   <script src="js/hyperaudio-lite-editor-parakeet-local.js?v=1.3.59"></script>
@@ -863,6 +864,13 @@ If you are creating an open source application under a license compatible with t
                       <span class="settings-hint">Off: a double-click selects the word instead.</span>
                     </span>
                     <input type="checkbox" id="setting-play-on-dblclick" class="toggle toggle-primary" />
+                  </label>
+                  <label class="settings-row" for="setting-skip-seconds">
+                    <span class="settings-text">
+                      Skip back and forward by (seconds)
+                      <span class="settings-hint">How far the skip back and skip forward keys jump. Press ? to see the keys.</span>
+                    </span>
+                    <input id="setting-skip-seconds" type="number" min="1" max="60" step="1" class="input input-bordered input-sm" style="width:6rem" />
                   </label>
                   <label class="settings-row settings-row-toggle" for="setting-underline-current-word">
                     <span class="settings-text">
