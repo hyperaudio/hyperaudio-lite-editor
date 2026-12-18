@@ -2556,6 +2556,48 @@
     return id;
   }
 
+  // Add a .hyperaudio file to Recents WITHOUT opening it: a project of its
+  // own, as the file saved it, while the editor stays on the project it has
+  // (as addFlattenedProject does for an export). Used by the demo to bring in
+  // its other examples after the first is on screen. Resolves to the new id;
+  // throws when the library is unavailable or the file is not a conformant
+  // project, leaving no half-written project behind.
+  async function addProjectFromFile(file) {
+    if (!opfsAvailable) throw new Error('The project library is not available in this browser.');
+    const loaded = await unzipProject(file, await loadJSZip());
+    if (loaded.recovered || loaded.project === null) throw new Error('not a conformant .hyperaudio file');
+    const project = loaded.project;
+    const id = newProjectId();
+    try {
+      if (loaded.mediaData !== null && loaded.mediaEntryName !== null) {
+        // stored under the name the project records, as writeMediaOnce does
+        const name = sanitizeMediaFilename(loaded.mediaEntryName);
+        project.media.filename = name;
+        project.media.path = MEDIA_DIR + name;
+        const media = await getMediaDir(id, true);
+        await writeFileTo(media, name, new Blob([loaded.mediaData]));
+        const written = (await (await media.getFileHandle(name)).getFile()).size;
+        if (written !== loaded.mediaData.byteLength) {
+          throw new Error('media write incomplete: ' + written + ' of ' + loaded.mediaData.byteLength + ' bytes');
+        }
+      }
+      const dir = await getProjectDir(id, true);
+      if (loaded.originalText !== null) await writeFileTo(dir, ENTRY.original, loaded.originalText);
+      await writeFileTo(dir, SAVED_FILE, JSON.stringify({
+        json: serializeProjectJson(project),
+        html: null,
+        captionsVtt: loaded.captionsVtt || null,
+      }));
+      await touchLibraryEntry(id, project, {
+        saved: true, active: false, editedAt: Date.parse(project.modified),
+      });
+    } catch (e) {
+      await deleteProjectDir(id);
+      throw e;
+    }
+    return id;
+  }
+
   // Export Project (.hyperaudio): build the container and download it — the
   // ONLY path that downloads. Saving is the silent OPFS commit (saveProject);
   // export is how a portable copy leaves the browser. asSave marks the two
@@ -5003,6 +5045,7 @@
       isEntryDirty,
       open: switchToProject,
       addFlattened: addFlattenedProject,
+      addFromFile: addProjectFromFile,
       available: () => opfsAvailable,
       rename: renameProject,
       setStarred: setProjectStarred,

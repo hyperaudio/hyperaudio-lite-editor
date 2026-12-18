@@ -446,7 +446,7 @@
   // The static viewer (#624) is a sibling of the editor, so a relative link
   // reaches it wherever the editor is served from. The link names the file,
   // not the folder: a host serving files from a storage bucket does not open
-  // a folder's index.html, as GitHub Pages does (#826).
+  // a folder's index.html, as some static hosts do (#826).
   const viewerUrl = (talkUri) => 'viewer/index.html?talk=' + encodeURIComponent(talkUri);
 
   // A status line with a "View it" link after the text — the viewer opens in

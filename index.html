@@ -36,7 +36,7 @@ If you are creating an open source application under a license compatible with t
        Versions are lockstep: mediabunny and its mp3-encoder release together. -->
   <!-- the embeddable demo (#691): before every other script, since it keeps
        storage apart and trims the interface -->
-  <script src="js/demo.js?v=1.3.60-demo.2"></script>
+  <script src="js/demo.js?v=1.3.60-demo.3"></script>
   <script type="importmap">
   {
     "imports": {
@@ -153,7 +153,7 @@ If you are creating an open source application under a license compatible with t
        }
      } catch (e) { /* private mode: no hint, no hide */ }
    </script>
-   <link rel="stylesheet" href="css/hyperaudio-lite-editor.css?v=1.3.60">
+   <link rel="stylesheet" href="css/hyperaudio-lite-editor.css?v=1.3.60-demo.1">
    <link rel="stylesheet" href="js/vendor/driver-1.9.0.css">
    <!-- DaisyUI / Tailwind - must be loaded last -->
    <link rel="stylesheet" href="css/tailwind-min.css">
@@ -514,7 +514,7 @@ If you are creating an open source application under a license compatible with t
         <div id="player-pane" class="top-bar-item" style="flex-shrink:0;">
           <!-- example src -->
           <div id="player-frame" style="position:relative;">
-            <video id="hyperplayer" class="hyperaudio-player" src="https://lab.hyperaud.io/audio/HLEintroAudio.mp3" type="audio/mpeg" poster="images/poster.png" style="width:100%; border-radius:0.5rem; display:block;">
+            <video id="hyperplayer" class="hyperaudio-player" poster="images/poster.png" style="width:100%; border-radius:0.5rem; display:block;">
               <track id="hyperplayer-vtt" label="preview" kind="subtitles" src="">
             </video>
             <button id="media-play-overlay" type="button" aria-label="Play / pause" onclick="togglePlay()">
@@ -726,15 +726,7 @@ If you are creating an open source application under a license compatible with t
                     <span class="settings-text">Version</span>
                     <span id="settings-app-version" class="settings-value"></span>
                   </div>
-                  <!-- where the editor comes from, and who makes it (#44) -->
-                  <div class="settings-row">
-                    <span class="settings-text">Source code</span>
-                    <a id="settings-source-link" class="link settings-link" href="https://github.com/hyperaudio/hyperaudio-lite-editor" target="_blank" rel="noopener">GitHub</a>
-                  </div>
-                  <div class="settings-row">
-                    <span class="settings-text">The Hyperaudio Project</span>
-                    <a id="settings-hyperaudio-link" class="link settings-link" href="https://hyper.audio" target="_blank" rel="noopener">hyper.audio</a>
-                  </div>
+                  <!-- demo (#691): no source code or project links -->
                   <div class="settings-row">
                     <span class="settings-text">
                       Storage
@@ -1124,11 +1116,6 @@ If you are creating an open source application under a license compatible with t
         <option value="0.6">0.6×</option>
         <option value="0.4">0.4×</option>
       </select>
-      <!-- where the editor comes from (#44), for people arriving from a post:
-           a faint GitHub mark at the far right of the play bar, away from the
-           editing controls. Settings ▸ Application has the source and
-           hyper.audio links in words. -->
-      <a id="github-link" href="https://github.com/hyperaudio/hyperaudio-lite-editor" target="_blank" rel="noopener" class="btn btn-square btn-sm btn-ghost tooltip" data-tip="Source code on GitHub" aria-label="Source code on GitHub"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
     </div>
     <!-- The "captions have been edited" notice lived here until #506 — it now
          rides the shared #project-dialog chassis (hyperaudio-save.js). -->
@@ -1526,7 +1513,7 @@ If you are creating an open source application under a license compatible with t
   <script type="module" src="js/editor-audio-cut.js?v=1.3.59"></script>
 
   <!-- .hyperaudio project save/open + OPFS autosave (spec: docs/format/) -->
-  <script src="js/hyperaudio-save.js?v=1.3.59"></script>
+  <script src="js/hyperaudio-save.js?v=1.3.60-demo.1"></script>
   <script src="js/tpme.js?v=1.3.56"></script>
   <script src="js/hyperaudio-library.js?v=1.3.56"></script>
   <script src="js/transcribe-from-project.js?v=1.3.56"></script>

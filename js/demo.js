@@ -16,7 +16,8 @@
  *    tabs from closed ones), so two demo tabs never clear each other's.
  *    localStorage is held in memory for the same reasons.
  *  - Example projects, opened into that library on every load: the first is
- *    the one on screen, the others wait in Recents. No intro project.
+ *    the one on screen, the others are added to Recents once it is there.
+ *    No intro project.
  *  - A trimmed interface: no File menu (so no transcription, import, exports
  *    or downloads). NEW and Export media stay, so the demo shows what the
  *    editor can do, and say so when clicked: "not available in this demo".
@@ -42,7 +43,7 @@ window.HyperaudioTourConfig = {
     'demo-examples/glider-conversation.hyperaudio',
     'demo-examples/bbc-now-and-next.hyperaudio',
   ];
-  // How long the page may wait for the examples before showing what it has.
+  // How long the page may wait for the first example before showing what it has.
   const EXAMPLES_TIMEOUT_MS = 15000;
 
   // --- localStorage, in memory ---------------------------------------------
@@ -183,6 +184,9 @@ window.HyperaudioTourConfig = {
   // No intro project: the editor seeds one only when the transcript carries a
   // data-intro-title, so the attribute goes before the editor starts. The
   // intro text itself stays in the page, as what shows if no example loads.
+  // The first example is fetched alone and opened, and the page shows it
+  // then; the others follow one at a time, added to Recents without taking
+  // the screen, so a slow connection waits for one project, not all.
   document.documentElement.classList.add('demo-starting');
   const reveal = () => document.documentElement.classList.remove('demo-starting');
   setTimeout(reveal, EXAMPLES_TIMEOUT_MS);
@@ -206,21 +210,30 @@ window.HyperaudioTourConfig = {
     }
   }
 
+  async function fetchExample(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(url + ': ' + response.status);
+    return new File([await response.blob()], url.split('/').pop(), { type: 'application/zip' });
+  }
+
   async function openExamples() {
+    const [first, ...others] = EXAMPLES;
+    const firstFile = fetchExample(first);   // downloading while the editor starts
+    firstFile.catch(() => {});
     const started = Date.now();
     while (!(window.HyperaudioSave && typeof window.HyperaudioSave.openFromFile === 'function'
         && await libraryReady())) {
       if (Date.now() - started > EXAMPLES_TIMEOUT_MS) throw new Error('the editor did not start in time');
       await new Promise((r) => setTimeout(r, 100));
     }
-    const files = await Promise.all(EXAMPLES.map(async (url) => {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(url + ': ' + response.status);
-      return new File([await response.blob()], url.split('/').pop(), { type: 'application/zip' });
-    }));
-    // the last opened is the one on screen: open the first example last
-    for (const file of files.slice().reverse()) {
-      await window.HyperaudioSave.openFromFile(file);
+    await window.HyperaudioSave.openFromFile(await firstFile);
+    reveal();
+    for (const url of others) {
+      try {
+        await window.HyperaudioSave.library.addFromFile(await fetchExample(url));
+      } catch (e) {
+        console.warn('[demo] example not added', url, e);
+      }
     }
   }
 })();
