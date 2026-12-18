@@ -216,6 +216,29 @@ window.HyperaudioTourConfig = {
     return new File([await response.blob()], url.split('/').pop(), { type: 'application/zip' });
   }
 
+  // The player at the first word that plays (struck words are skipped),
+  // with that frame of the video decoded, so the editor is first seen as
+  // it will be when played, not with a blank player.
+  async function firstFrame() {
+    const player = document.getElementById('hyperplayer');
+    if (player === null) return;
+    let start = 0;
+    try {
+      const json = window.HyperaudioSave.getTranscriptJson();
+      const words = (json && (json.words || (json.transcript && json.transcript.words))) || [];
+      const first = words.find((w) => !w.struck);
+      if (first) start = first.start;
+    } catch (e) { /* from the top */ }
+    await new Promise((resolve) => {
+      const done = () => { clearTimeout(timer); player.removeEventListener('seeked', check); player.removeEventListener('loadeddata', check); resolve(); };
+      const check = () => { if (player.readyState >= 2 && !player.seeking) done(); };
+      const timer = setTimeout(done, 4000);
+      player.addEventListener('seeked', check);
+      player.addEventListener('loadeddata', check);
+      if (start > 0) player.currentTime = start; else check();
+    });
+  }
+
   async function openExamples() {
     const [first, ...others] = EXAMPLES;
     const firstFile = fetchExample(first);   // downloading while the editor starts
@@ -227,7 +250,12 @@ window.HyperaudioTourConfig = {
       await new Promise((r) => setTimeout(r, 100));
     }
     await window.HyperaudioSave.openFromFile(await firstFile);
+    await firstFrame();
     reveal();
+    // a page embedding the demo can wait for this before showing it
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: 'hyperaudio-demo-ready' }, window.location.origin);
+    }
     for (const url of others) {
       try {
         await window.HyperaudioSave.library.addFromFile(await fetchExample(url));
