@@ -146,7 +146,7 @@
     if (link === null) return;
     const build = () => {
       if (!downloadHtmlStale) return;
-      const root = document.getElementById('hypertranscript');
+      const root = window.currentTranscriptRoot();
       if (root === null) return;
       const html = typeof serializeTranscriptHtml === 'function'
         ? serializeTranscriptHtml(root) : root.innerHTML.replace(/ class=".*?"/g, '');

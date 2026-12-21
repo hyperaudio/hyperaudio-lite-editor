@@ -48,6 +48,32 @@ test('the HTML download reflects canonical serialization after the sanitise tick
   expect(href).not.toMatch(/class="unread"|class="read"/);
 });
 
+test('the HTML downloaded from Captions includes the latest transcript edit (#918)', async ({ page }) => {
+  const downloadHtml = async () => {
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 10000 }),
+      page.evaluate(() => document.getElementById('download-html').click()),
+    ]);
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    return Buffer.concat(chunks).toString('utf8');
+  };
+
+  // Build the link once so a missed rebuild downloads stale HTML.
+  const edit = 'freshword918';
+  expect(await downloadHtml()).not.toContain(edit);
+  await page.locator('#hypertranscript span[data-m]:not(.speaker)').nth(3).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(edit);
+  await expect(page.locator('#hypertranscript')).toContainText(edit);
+
+  await page.evaluate(() => document.getElementById('caption-editor-btn').click());
+  await expect(page.locator('#captions-display .caption').first()).toBeVisible();
+  await expect(page.locator('#hypertranscript')).toHaveCount(0);
+  expect(await downloadHtml()).toContain(edit);
+});
+
 test('HTML→JSON→HTML round trip preserves every word, incl. zero-duration and no-data-d (#408)', async ({ page }) => {
   const r = await page.evaluate(() => {
     const html = `<article><section>
