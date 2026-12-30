@@ -1,8 +1,8 @@
 # Adding a speech-to-text engine
 
-The editor transcribes with seven engines today: Parakeet and Whisper, plus
-TinyASR (multilingual) and Swecha Gonthuka (Telugu) in the experimental More
-languages tab, in the browser; and
+The editor transcribes with seven engines today: Parakeet, Whisper, TinyASR
+(beta) and More languages (experimental, Swecha Gonthuka for Telugu) in the
+browser, and
 AssemblyAI, Deepgram and Hugging Face or DeepInfra (Nemotron, Whisper, Qwen) in
 the cloud. Each one is two files, and a new engine is the same two files.
 

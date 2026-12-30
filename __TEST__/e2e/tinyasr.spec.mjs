@@ -4,6 +4,7 @@ import { ladderWav } from './helpers.mjs';
 const output = { language: 'it', seconds: 0.2, words: [
   { text: 'Ciao,', start: 0.12, end: 0.48 }, { text: 'mondo.', start: 0.6, end: 1.1 },
 ] };
+const TAB = 'input[name="local_tabs"][aria-label="TinyASR (Beta)"]';
 async function mock(page, mode = 'result') {
   await page.addInitScript(({ output, mode }) => {
     const Native = window.Worker;
@@ -35,12 +36,7 @@ async function ready(page, languages = ['it-IT']) {
   await expect.poll(() => page.evaluate(async () => (await HyperaudioSave.library.list()).length)).toBe(1);
 }
 async function start(page) {
-  await page.evaluate(() => {
-    if (!HyperaudioExperimental.enabled()) document.getElementById('setting-experimental').click();
-    document.querySelector('input[aria-label="More languages"]').click();
-    const models = document.getElementById('more-languages-model');
-    models.value = 'tinyasr'; models.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+  await page.evaluate((tab) => document.querySelector(tab).click(), TAB);
   await page.setInputFiles('#tinyasr-file', { name: 'tinyasr-test.wav', mimeType: 'audio/wav', buffer: ladderWav(2) });
   await page.evaluate(() => {
     document.getElementById('transcribe-modal').checked = true;
@@ -48,20 +44,28 @@ async function start(page) {
   });
 }
 
-test('TinyASR is experimental and remembers the chosen language', async ({ page }) => {
+test('TinyASR has a Beta tab of its own, outside Experimental features, and remembers the chosen language', async ({ page }) => {
   await ready(page);
-  await expect(page.locator('input[aria-label="More languages"]')).toHaveCount(0);
-  await page.evaluate(() => document.getElementById('setting-experimental').click());
-  await expect(page.locator('input[aria-label="More languages"]')).toHaveCount(1);
+  expect(await page.evaluate(() => HyperaudioExperimental.enabled())).toBe(false);
+  // three local tabs by default: More languages stays experimental, TinyASR does not
+  expect(await page.evaluate(() => [...document.querySelectorAll('input[name="local_tabs"]')].map((tab) => tab.getAttribute('aria-label'))))
+    .toEqual(['Parakeet', 'Whisper', 'TinyASR (Beta)']);
+  await expect(page.locator('#tinyasr-panel .form-text p').first())
+    .toHaveText('Small and fast. Works well on older computers, with no graphics card needed. Accuracy varies by language.');
   await page.selectOption('#tinyasr-language', 'no-Bokmål', { force: true });
   await page.reload();
   await expect(page.locator('#tinyasr-language')).toHaveValue('no-Bokmål');
-  await page.evaluate(() => {
-    document.querySelector('input[aria-label="More languages"]').click();
+  // switching Experimental features on and off leaves the tab and its choice alone
+  await page.evaluate((tab) => {
+    document.querySelector(tab).click();
     document.getElementById('setting-experimental').click();
-  });
+  }, TAB);
+  await expect(page.locator('input[aria-label="More languages"]')).toHaveCount(1);
+  expect(await page.evaluate(() => [...document.querySelectorAll('#more-languages-model option')].map((o) => o.value))).not.toContain('tinyasr');
+  await page.evaluate(() => document.getElementById('setting-experimental').click());
   await expect(page.locator('input[aria-label="More languages"]')).toHaveCount(0);
-  await expect(page.locator('input[aria-label="Parakeet"]')).toBeChecked();
+  await expect(page.locator(TAB)).toBeChecked();
+  await expect(page.locator('#tinyasr-language')).toHaveValue('no-Bokmål');
 });
 
 test('TinyASR keeps clickable words, media, captions and provenance', async ({ page }) => {
@@ -264,29 +268,31 @@ test('an interrupted response is retried without caching the partial stream', as
 });
 
 for (const width of [1280, 390]) {
-  test(`the existing experimental tabs and TinyASR form fit a ${width}px viewport`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await ready(page);
-    await page.evaluate(() => {
-      document.getElementById('setting-experimental').click();
-      document.getElementById('transcribe-modal').checked = true;
-      document.querySelector('input[aria-label="More languages"]').click();
+  for (const experimental of [false, true]) {
+    test(`the ${experimental ? 'four' : 'three'} local tabs and the TinyASR form fit a ${width}px viewport`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await ready(page);
+      await page.evaluate(({ tab, experimental }) => {
+        if (experimental) document.getElementById('setting-experimental').click();
+        document.getElementById('transcribe-modal').checked = true;
+        document.querySelector(tab).click();
+      }, { tab: TAB, experimental });
+      await expect(page.locator('input[name="local_tabs"]')).toHaveCount(experimental ? 4 : 3);
+      await expect(page.locator('#tinyasr-panel')).toBeVisible();
+      const sizes = await page.locator('#transcribe-modal + .modal .modal-box').evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return { overflow: el.scrollWidth - el.clientWidth, allInside: [...el.querySelectorAll('input[name="local_tabs"]')].every((tab) => {
+          const rect = tab.getBoundingClientRect(); return tab.clientWidth >= 74 && rect.left >= box.left && rect.right <= box.right;
+        }) };
+      });
+      expect(sizes.overflow).toBeLessThanOrEqual(1);
+      expect(sizes.allInside).toBe(true);
     });
-    await page.selectOption('#more-languages-model', 'tinyasr');
-    await expect(page.locator('#tinyasr-panel')).toBeVisible();
-    const sizes = await page.locator('#transcribe-modal + .modal .modal-box').evaluate((el) => {
-      const box = el.getBoundingClientRect();
-      return { overflow: el.scrollWidth - el.clientWidth, allInside: [...el.querySelectorAll('input[name="local_tabs"]')].every((tab) => {
-        const rect = tab.getBoundingClientRect(); return rect.left >= box.left && rect.right <= box.right;
-      }) };
-    });
-    expect(sizes.overflow).toBeLessThanOrEqual(1);
-    expect(sizes.allInside).toBe(true);
-  });
+  }
 }
 
 
-test('all experimental language choices are unique and submit their exact decoder code', async ({ page }) => {
+test('all language choices are unique and submit their exact decoder code', async ({ page }) => {
   await mock(page); await ready(page);
   const options = await page.locator('#tinyasr-language option').evaluateAll(els => els.map(e => e.value));
   expect(options).toHaveLength(94);
@@ -309,28 +315,3 @@ for (const [languages, expected] of [[['fr-CA', 'en-US'], 'fr'], [['xx', 'es-MX'
     await expect(page.locator('#tinyasr-language')).toHaveValue(expected);
   });
 }
-
-test('More languages switches between independent clients and remembers TinyASR and its language', async ({ page }) => {
-  await ready(page, ['de-DE']);
-  await page.evaluate(() => {
-    document.getElementById('setting-experimental').click();
-    document.getElementById('transcribe-modal').checked = true;
-    document.querySelector('input[aria-label="More languages"]').click();
-  });
-  await expect(page.locator('input[aria-label="TinyASR"]')).toHaveCount(0);
-  await expect(page.locator('#more-languages-controls')).toBeVisible();
-  await expect(page.locator('#tinyasr-panel')).toBeHidden();
-  await page.selectOption('#more-languages-model', 'tinyasr');
-  await expect(page.locator('#more-languages-controls')).toBeHidden();
-  await expect(page.locator('#tinyasr-panel')).toBeVisible();
-  await expect(page.locator('#tinyasr-language')).toHaveValue('de');
-  await page.selectOption('#tinyasr-language', 'it');
-  await page.reload();
-  await page.evaluate(() => { document.getElementById('transcribe-modal').checked = true; });
-  await expect(page.locator('#more-languages-model')).toHaveValue('tinyasr');
-  await expect(page.locator('#tinyasr-language')).toHaveValue('it');
-  await expect(page.locator('#tinyasr-panel')).toBeVisible();
-  await page.selectOption('#more-languages-model', 'swecha-gonthuka-te');
-  await expect(page.locator('#more-languages-controls')).toBeVisible();
-  await expect(page.locator('#tinyasr-panel')).toBeHidden();
-});

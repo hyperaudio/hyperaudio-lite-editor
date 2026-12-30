@@ -448,14 +448,10 @@ If you are creating an open source application under a license compatible with t
     </form>
   </template>
 
-  <!-- More languages (#815): additional local models, including TinyASR.
-       Experimental: the tab is marked data-experimental below. -->
+  <!-- More languages (#815): models made for one language each, in the
+       browser. Experimental: the tab is marked data-experimental below. -->
   <template id="more-languages-template">
-    <div class="mb-3">
-      <label class="label-text" for="more-languages-model">Language and model</label>
-      <select id="more-languages-model" name="more-languages-model" class="select select-bordered w-full max-w-xs"></select>
-    </div>
-    <form id="more-languages-controls" autocomplete="off" novalidate>
+    <form autocomplete="off" novalidate>
       <div class="mb-3">
         <input id="more-languages-file" name="file" type="file" class="file-input w-full max-w-xs" aria-label="Media file to transcribe" title="" />
         <details class="url-source" style="margin-top:1rem">
@@ -464,6 +460,10 @@ If you are creating an open source application under a license compatible with t
           <span style="display:block; padding:6px 0 0; font-size:80%; opacity:0.7" class="label-text">The source must allow cross-origin access (CORS).</span>
         </details>
         <hr class="my-2 h-0 border border-t-0 border-solid border-neutral-700 opacity-50 dark:border-neutral-200" />
+      </div>
+      <div class="mb-3">
+        <label class="label-text" for="more-languages-model">Language and model</label>
+        <select id="more-languages-model" name="more-languages-model" class="select select-bordered w-full max-w-xs"></select>
       </div>
       <div class="form-text" style="font-size: 90%;">
         <p style="padding-top:8px">Experimental. Each model here is made for one language, often by people who speak it, and may do better than Whisper in that language. They write no punctuation.</p>
@@ -474,11 +474,10 @@ If you are creating an open source application under a license compatible with t
         <label id="more-languages-submit-btn" for="transcribe-modal" data-transcribe-submit class="btn btn-primary btn-disabled" aria-disabled="true">TRANSCRIBE</label>
       </div>
     </form>
-    <div id="tinyasr-panel" hidden>
-      <client-tinyasr-service templateSelector="#tinyasr-template"></client-tinyasr-service>
-    </div>
   </template>
 
+  <!-- TinyASR (#921): small CPU models for older and less powerful
+       computers. Beta, in a tab of its own. -->
   <template id="tinyasr-template">
     <form autocomplete="off" novalidate>
       <div class="mb-3">
@@ -495,8 +494,9 @@ If you are creating an open source application under a license compatible with t
         <select id="tinyasr-language" name="tinyasr-language" class="select select-bordered w-full max-w-xs"></select>
       </div>
       <div class="form-text" style="font-size: 90%;">
-        <p style="padding-top:8px">Experimental. Transcribe locally with punctuation and word timings in any of the listed languages. Choose the recording’s language; speaker labels are not available.</p>
-        <p>Runs on your CPU, entirely in your browser. Nothing is uploaded. Downloads about 30–38 MiB for the selected language model on first use and caches it when storage is available.</p>
+        <p style="padding-top:8px">Small and fast. Works well on older computers, with no graphics card needed. Accuracy varies by language.</p>
+        <p>Beta. Writes punctuation and word timings in the language you choose; speaker labels are not available.</p>
+        <p>Runs on your CPU, entirely in your browser – no token, nothing uploaded. The model for the chosen language downloads once and is cached (about 30–38&nbsp;MB).</p>
         <p>Long recordings need additional memory for decoded audio.</p>
         <p id="tinyasr-device" style="opacity:0.7"></p>
       </div>
@@ -1371,19 +1371,23 @@ If you are creating an open source application under a license compatible with t
 
       <div id="local-group">
         <div class="tabs tabs-lifted">
-          <input type="radio" name="local_tabs" class="tab" style="width:150px; white-space:nowrap" aria-label="Parakeet" checked />
+          <input type="radio" name="local_tabs" class="tab" style="width:120px; min-width:76px; white-space:normal; height:auto; min-height:48px; padding:4px 6px; line-height:1.15" aria-label="Parakeet" checked />
           <div class="tab-content bg-base-100 border-base-300 rounded-box p-10">
             <client-parakeet-service templateSelector="#parakeet-local-template"></client-parakeet-service>
           </div>
-          <input type="radio" name="local_tabs" class="tab" style="width:150px; white-space:nowrap" aria-label="Whisper" />
+          <input type="radio" name="local_tabs" class="tab" style="width:120px; min-width:76px; white-space:normal; height:auto; min-height:48px; padding:4px 6px; line-height:1.15" aria-label="Whisper" />
           <div class="tab-content bg-base-100 border-base-300 rounded-box p-10">
             <client-whisper-service templateSelector="#whisper-client-template"></client-whisper-service>
+          </div>
+          <input type="radio" name="local_tabs" class="tab" style="width:120px; min-width:76px; white-space:normal; height:auto; min-height:48px; padding:4px 6px; line-height:1.15" aria-label="TinyASR (Beta)" />
+          <div class="tab-content bg-base-100 border-base-300 rounded-box p-10" id="tinyasr-panel">
+            <client-tinyasr-service templateSelector="#tinyasr-template"></client-tinyasr-service>
           </div>
           <!-- experimental (#815): the tab is out of the page unless Settings
                turns it on. Only its radio is marked: a panel shows only right
                after a checked radio, so the form stays in the page, hidden,
                and the editor's lists of engine inputs find it at load. -->
-          <input type="radio" name="local_tabs" class="tab" style="width:150px; white-space:nowrap" aria-label="More languages" data-experimental />
+          <input type="radio" name="local_tabs" class="tab" style="width:120px; min-width:76px; white-space:normal; height:auto; min-height:48px; padding:4px 6px; line-height:1.15" aria-label="More languages" data-experimental />
           <div class="tab-content bg-base-100 border-base-300 rounded-box p-10" id="more-languages-panel">
             <client-more-languages-service templateSelector="#more-languages-template"></client-more-languages-service>
           </div>

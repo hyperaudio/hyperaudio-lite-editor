@@ -23,8 +23,7 @@ Portable :iphone:
 
 Transcribe right in your browser, or through a cloud service with your own key.
 
-- **Local (in‑browser, no key, private):** Parakeet and Whisper run entirely on your machine — the audio never leaves the browser. With Settings ▸ Experimental features on, a More languages tab adds experimental models, including Swecha Gonthuka for Telugu.
-- **Experimental TinyASR:** enable Settings ▸ Experimental features, then choose TinyASR in More languages for CPU transcription in all languages and variants offered by the pinned TinyASR catalog, with small cached models, punctuation and word timings. See [the prototype notes](docs/tinyasr-prototype.md).
+- **Local (in‑browser, no key, private):** Parakeet and Whisper run entirely on your machine — the audio never leaves the browser. TinyASR (beta) is small and fast, works well on older computers with no graphics card, and covers the languages and variants of its pinned catalog with punctuation and word timings; accuracy varies by language ([notes](docs/tinyasr-prototype.md)). With Settings ▸ Experimental features on, a More languages tab adds models made for one language each, starting with Swecha Gonthuka for Telugu.
 - **Cloud (bring your own key):** AssemblyAI, Deepgram, and Hugging Face or DeepInfra (Nemotron, Whisper or Qwen) — fast, accurate, with word‑level timing. A DeepInfra key also labels speakers with Nemotron.
 
 Every engine is a converter and a client, and a new one is the same two files: see [Adding a speech-to-text engine](docs/adding-an-stt-engine.md).
@@ -32,9 +31,9 @@ Every engine is a converter and a client, and a new one is the same two files: s
 <img alt="Transcribe dialog — local engines" src="docs/images/transcribe-dialog-local.png" width="330"> <img alt="Transcribe dialog — cloud engines" src="docs/images/transcribe-dialog-cloud.png" width="330">
 
 <details>
-<summary>TinyASR (Experimental features)</summary>
+<summary>TinyASR (beta)</summary>
 
-<img alt="Transcribe dialog — experimental TinyASR" src="docs/images/transcribe-dialog-tinyasr.png" width="330">
+<img alt="Transcribe dialog — TinyASR (beta)" src="docs/images/transcribe-dialog-tinyasr.png" width="330">
 
 </details>
 

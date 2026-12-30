@@ -1,5 +1,5 @@
 /**
- * TinyASR experimental local file/URL transcription client.
+ * TinyASR (beta) local file/URL transcription client.
  * (C) The Hyperaudio Project
  * @version 1.3.65 — last changed in release 1.3.65
  * @license AGPL-3.0-only
@@ -35,22 +35,6 @@
     const submit = modal.querySelector('#tinyasr-submit-btn');
     for (const model of config.models) select.add(new Option(model.label, model.value));
     select.value = window.HyperaudioTinyASRPreferredLanguage(navigator.languages || [navigator.language]);
-    // Register in the existing experimental picker after its own client has
-    // populated it, before transcribe-prefs restores saved model/language choices.
-    function register() {
-      const container = modal.closest('client-more-languages-service');
-      const models = container.querySelector('#more-languages-model');
-      models.add(new Option('TinyASR · multilingual', 'tinyasr'));
-      function showSelected() {
-        const selected = models.value === 'tinyasr';
-        container.querySelector('#more-languages-controls').hidden = selected;
-        container.querySelector('#tinyasr-panel').hidden = !selected;
-      }
-      models.addEventListener('change', showSelected);
-      showSelected();
-    }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', register, { once: true });
-    else register();
     let active = null;
     let worker = null;
     let workerIdleTimer = null;
@@ -278,7 +262,7 @@
         if (!isActive(run)) return;
         run.stage = 'load';
         say(run, 'Preparing model…');
-        if (worker === null) worker = new Worker((modal.getAttribute('workerBaseUrl') || modal.closest('client-more-languages-service')?.getAttribute('workerBaseUrl') || './') + 'js/tinyasr.worker.js?v=1.3.65', { name: 'tinyasr' });
+        if (worker === null) worker = new Worker((modal.getAttribute('workerBaseUrl') || './') + 'js/tinyasr.worker.js?v=1.3.65', { name: 'tinyasr' });
         run.worker = worker;
         worker.onmessage = ({ data }) => {
           if (!isActive(run) || (data.runId !== undefined && data.runId !== run.id)) return;
