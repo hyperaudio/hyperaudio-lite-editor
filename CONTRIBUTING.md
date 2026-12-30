@@ -78,6 +78,11 @@ Hyperaudio Lite Editor is provided under a **dual license model** (see
   their changes under the same terms.
 - A **commercial license** — for proprietary use.
 
+**The editor will stay open source.** Every version we release will be available
+under the AGPL-3.0, or another license approved by the Open Source Initiative.
+We also offer a commercial license, which helps pay for the work, but it will
+never replace the open source one.
+
 Because the project is distributed under these two licenses (one of them
 commercial), we ask every contributor to agree to a **Contributor License
 Agreement (CLA)** before their contribution can be merged. In short, the CLA

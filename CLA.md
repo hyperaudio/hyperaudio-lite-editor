@@ -1,6 +1,6 @@
 # Hyperaudio Lite Editor – Contributor License Agreement
 
-**Version 1.0, 30 December 2026**
+**Version 1.1, 30 December 2026**
 
 Thank you for contributing to Hyperaudio Lite Editor. This Contributor License
 Agreement (the **"Agreement"**) sets out the terms under which You contribute
@@ -43,6 +43,11 @@ including without limitation the AGPL-3.0 and the Project's commercial
 to the Project. This includes the right to distribute Your Contributions as part
 of the Project under a proprietary license without making the corresponding
 source available.
+
+In return, We will always make Your Contributions, as included in the Project,
+available under the AGPL-3.0 or another license approved by the Open Source
+Initiative. We may also offer them under other terms, including in products whose
+source code is not published.
 
 ## 2. Patent license
 
