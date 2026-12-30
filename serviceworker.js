@@ -31,7 +31,7 @@ const LEGACY_CACHES = ['pwa'];
 // (see keyFor), so nothing here carries a ?v=. A unit test checks the list
 // against index.html: a script added there and not here fails it.
 const PRECACHE = [
-  'css/tinyasr.css', 'js/tinyasr-config.js', 'js/converters/tinyasr.js', 'js/hyperaudio-lite-editor-tinyasr.js', 'js/tinyasr.worker.js',
+  'js/tinyasr-config.js', 'js/converters/tinyasr.js', 'js/hyperaudio-lite-editor-tinyasr.js', 'js/tinyasr.worker.js',
   // the page
   './', 'manifest.json',
   // styles

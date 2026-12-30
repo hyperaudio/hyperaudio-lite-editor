@@ -13,7 +13,6 @@
     wasm: base + 'web/tinyasr.wasm', vad: base + 'models/silero_vad.onnx.gz',
     // Language/variant codes from the pinned upstream web manifest.
     // Bengali uses its dedicated model rather than the older shared pack.
-    defaultLanguage: 'it',
     models: [
       {"value": "af", "label": "Afrikaans", "file": "nl-sv-no-da-is-af.tzf.gz", "modelLabel": "Dutch, Swedish, Norwegian, Danish, Icelandic, Afrikaans"},
       {"value": "sq", "label": "Albanian", "file": "ro-sq.tzf.gz", "modelLabel": "Romanian, Albanian"},
@@ -111,4 +110,26 @@
       {"value": "vi", "label": "Vietnamese", "file": "vi.tzf.gz", "modelLabel": "Vietnamese"},
     ],
   });
+  // Stored user choices are restored later by transcribe-prefs. This is only
+  // the initial choice: honor browser order, scripts, then fall back to English.
+  root.HyperaudioTinyASRPreferredLanguage = function (languages) {
+    const parse = (tag) => { try { return new Intl.Locale(tag); } catch (_) { return null; } };
+    for (const tag of languages || []) {
+      if (typeof tag !== 'string') continue;
+      const exact = root.HyperaudioTinyASR.models.find((m) => m.value.toLowerCase() === tag.toLowerCase());
+      if (exact) return exact.value;
+      const locale = parse(tag);
+      if (!locale) continue;
+      const language = locale.language === 'no' ? 'nb' : locale.language;
+      const candidates = root.HyperaudioTinyASR.models.filter((m) => parse(m.languageTag || m.value)?.language === language);
+      if (!candidates.length) continue;
+      const script = locale.script || locale.maximize().script;
+      const compatible = candidates.filter((m) => parse(m.languageTag || m.value).maximize().script === script);
+      const pool = compatible.length ? compatible : candidates;
+      const match = pool.find((m) => (m.languageTag || m.value).toLowerCase() === locale.baseName.toLowerCase())
+        || pool.find((m) => m.value === language) || pool[0];
+      return match.value;
+    }
+    return 'en';
+  };
 })(typeof self !== 'undefined' ? self : globalThis);

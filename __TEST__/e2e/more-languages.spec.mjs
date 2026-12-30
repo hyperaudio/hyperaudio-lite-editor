@@ -58,7 +58,7 @@ test('the tab is out of the dialog until Experimental features is on, and comes 
   expect(await tabShown(page)).toBe(true);
   // the switch on and off twice, the form is built and filled once
   expect(await page.evaluate(() => [...document.querySelectorAll('#more-languages-model option')].map((o) => [o.value, o.textContent])))
-    .toEqual([['swecha-gonthuka-te', 'Telugu – Swecha Gonthuka']]);
+    .toEqual([['swecha-gonthuka-te', 'Telugu – Swecha Gonthuka'], ['tinyasr', 'TinyASR · multilingual']]);
   expect(await page.evaluate(() => document.querySelectorAll('#more-languages-submit-btn').length)).toBe(1);
   await ready(page);
   expect(await tabShown(page)).toBe(true);   // the switch survives a reload

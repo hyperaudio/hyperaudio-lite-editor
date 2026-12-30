@@ -34,7 +34,23 @@
     const select = modal.querySelector('#tinyasr-language');
     const submit = modal.querySelector('#tinyasr-submit-btn');
     for (const model of config.models) select.add(new Option(model.label, model.value));
-    select.value = config.defaultLanguage;
+    select.value = window.HyperaudioTinyASRPreferredLanguage(navigator.languages || [navigator.language]);
+    // Register in the existing experimental picker after its own client has
+    // populated it, before transcribe-prefs restores saved model/language choices.
+    function register() {
+      const container = modal.closest('client-more-languages-service');
+      const models = container.querySelector('#more-languages-model');
+      models.add(new Option('TinyASR · multilingual', 'tinyasr'));
+      function showSelected() {
+        const selected = models.value === 'tinyasr';
+        container.querySelector('#more-languages-controls').hidden = selected;
+        container.querySelector('#tinyasr-panel').hidden = !selected;
+      }
+      models.addEventListener('change', showSelected);
+      showSelected();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', register, { once: true });
+    else register();
     let active = null;
     let worker = null;
     let workerIdleTimer = null;
@@ -105,10 +121,6 @@
       release(run);
       if (typeof setTranscriptBusy === 'function') setTranscriptBusy(false);
       if (typeof showTranscriptNotice !== 'function') return;
-      if (stage === 'cancel') {
-        showTranscriptNotice('<div class="vertically-centre"><center>Transcription cancelled.</center></div>');
-        return;
-      }
       const advice = stage === 'media' ? '' : stage === 'load'
         ? (/fetch|network|download|HTTP/i.test(String(error))
           ? 'The model could not be downloaded. Check your connection and try again later.'
@@ -253,9 +265,8 @@
       if (typeof detachHls === 'function') detachHls(player);
       player.src = file ? URL.createObjectURL(file) : mediaUrl;
       document.querySelector('#transcribe-dialog')?.close?.();
-      if (typeof showTranscriptNotice === 'function') showTranscriptNotice('<div class="vertically-centre"><center class="transcribing-msg">Decoding audio…</center><br/><img src="' + transcribingSvg + '" width="50" alt="transcribing" style="margin: auto; display: block;"><button type="button" class="btn btn-ghost" data-tinyasr-cancel>Cancel transcription</button></div>');
+      if (typeof showTranscriptNotice === 'function') showTranscriptNotice('<div class="vertically-centre"><center class="transcribing-msg">Decoding audio…</center><br/><img src="' + transcribingSvg + '" width="50" alt="transcribing" style="margin: auto; display: block;"></div>');
       run.message = document.querySelector('#hypertranscript .transcribing-msg');
-      document.querySelector('#hypertranscript [data-tinyasr-cancel]')?.addEventListener('click', () => fail(run, 'Transcription cancelled.', 'cancel'));
       if (typeof setTranscriptBusy === 'function') setTranscriptBusy(true);
       run.clock = setInterval(() => {
         if (run.tracker && /^Transcribing…/.test(run.text)) transcribeProgress(run);
@@ -267,7 +278,7 @@
         if (!isActive(run)) return;
         run.stage = 'load';
         say(run, 'Preparing model…');
-        if (worker === null) worker = new Worker((modal.getAttribute('workerBaseUrl') || './') + 'js/tinyasr.worker.js?v=1.3.65', { name: 'tinyasr' });
+        if (worker === null) worker = new Worker((modal.getAttribute('workerBaseUrl') || modal.closest('client-more-languages-service')?.getAttribute('workerBaseUrl') || './') + 'js/tinyasr.worker.js?v=1.3.65', { name: 'tinyasr' });
         run.worker = worker;
         worker.onmessage = ({ data }) => {
           if (!isActive(run) || (data.runId !== undefined && data.runId !== run.id)) return;

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
 // Run the actual worker protocol and resource lifecycle with a small C-API
-// stand-in. Real recognition is covered separately by tools/tinyasr-smoke.mjs.
+// stand-in. Real-inference experiments are summarized in issue #921.
 const source = fs.readFileSync(new URL('../../js/tinyasr.worker.js', import.meta.url), 'utf8');
 function harness(corrupt = null) {
   const config = { revision: 'test', wasm: 'wasm', vad: 'vad', base: '/', beam: 4,

@@ -23,8 +23,8 @@ Portable :iphone:
 
 Transcribe right in your browser, or through a cloud service with your own key.
 
-- **Local (in‑browser, no key, private):** Parakeet and Whisper run entirely on your machine — the audio never leaves the browser. With Settings ▸ Experimental features on, a More languages tab adds models made for one language each, starting with Swecha Gonthuka for Telugu.
-- **Experimental TinyASR:** enable Settings ▸ Experimental features for CPU transcription in all languages and variants offered by the pinned TinyASR catalog, with small cached models, punctuation and word timings. See [the prototype notes](docs/tinyasr-prototype.md).
+- **Local (in‑browser, no key, private):** Parakeet and Whisper run entirely on your machine — the audio never leaves the browser. With Settings ▸ Experimental features on, a More languages tab adds experimental models, including Swecha Gonthuka for Telugu.
+- **Experimental TinyASR:** enable Settings ▸ Experimental features, then choose TinyASR in More languages for CPU transcription in all languages and variants offered by the pinned TinyASR catalog, with small cached models, punctuation and word timings. See [the prototype notes](docs/tinyasr-prototype.md).
 - **Cloud (bring your own key):** AssemblyAI, Deepgram, and Hugging Face or DeepInfra (Nemotron, Whisper or Qwen) — fast, accurate, with word‑level timing. A DeepInfra key also labels speakers with Nemotron.
 
 Every engine is a converter and a client, and a new one is the same two files: see [Adding a speech-to-text engine](docs/adding-an-stt-engine.md).

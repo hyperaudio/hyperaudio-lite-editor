@@ -28,12 +28,19 @@ async function mock(page, mode = 'result') {
     };
   }, { output, mode });
 }
-async function ready(page) {
+async function ready(page, languages = ['it-IT']) {
+  await page.addInitScript((languages) => Object.defineProperty(navigator, 'languages', { get: () => languages }), languages);
   await page.goto('/index.html');
   await page.waitForSelector('#hypertranscript [data-m]');
   await expect.poll(() => page.evaluate(async () => (await HyperaudioSave.library.list()).length)).toBe(1);
 }
 async function start(page) {
+  await page.evaluate(() => {
+    if (!HyperaudioExperimental.enabled()) document.getElementById('setting-experimental').click();
+    document.querySelector('input[aria-label="More languages"]').click();
+    const models = document.getElementById('more-languages-model');
+    models.value = 'tinyasr'; models.dispatchEvent(new Event('change', { bubbles: true }));
+  });
   await page.setInputFiles('#tinyasr-file', { name: 'tinyasr-test.wav', mimeType: 'audio/wav', buffer: ladderWav(2) });
   await page.evaluate(() => {
     document.getElementById('transcribe-modal').checked = true;
@@ -43,17 +50,17 @@ async function start(page) {
 
 test('TinyASR is experimental and remembers the chosen language', async ({ page }) => {
   await ready(page);
-  await expect(page.locator('input[aria-label="TinyASR"]')).toHaveCount(0);
+  await expect(page.locator('input[aria-label="More languages"]')).toHaveCount(0);
   await page.evaluate(() => document.getElementById('setting-experimental').click());
-  await expect(page.locator('input[aria-label="TinyASR"]')).toHaveCount(1);
+  await expect(page.locator('input[aria-label="More languages"]')).toHaveCount(1);
   await page.selectOption('#tinyasr-language', 'no-Bokmål', { force: true });
   await page.reload();
   await expect(page.locator('#tinyasr-language')).toHaveValue('no-Bokmål');
   await page.evaluate(() => {
-    document.querySelector('input[aria-label="TinyASR"]').click();
+    document.querySelector('input[aria-label="More languages"]').click();
     document.getElementById('setting-experimental').click();
   });
-  await expect(page.locator('input[aria-label="TinyASR"]')).toHaveCount(0);
+  await expect(page.locator('input[aria-label="More languages"]')).toHaveCount(0);
   await expect(page.locator('input[aria-label="Parakeet"]')).toBeChecked();
 });
 
@@ -81,26 +88,7 @@ for (const mode of ['error', 'empty']) {
   });
 }
 
-test('cancel terminates inference and a later run can start', async ({ page }) => {
-  await mock(page, 'hold'); await ready(page); await start(page);
-  await expect(page.locator('.transcribing-msg')).toContainText('50%');
-  await page.locator('[data-tinyasr-cancel]').click();
-  await expect(page.locator('#hypertranscript')).toContainText('cancelled');
-  expect(await page.evaluate(() => window.__tinyTerminated)).toBe(true);
-  await expect(page.locator('.recents-row-transcribing')).toHaveCount(0);
-  await start(page);
-  await expect(page.locator('.transcribing-msg')).toContainText('50%');
-});
 
-test('cancel during decode ignores the eventual decoded audio', async ({ page }) => {
-  await mock(page, 'hold'); await ready(page);
-  await page.evaluate(() => { window.decodeToMono16k = () => new Promise((resolve) => { window.__finishDecode = resolve; }); });
-  await start(page);
-  await page.locator('[data-tinyasr-cancel]').click();
-  await page.evaluate(() => window.__finishDecode(new Float32Array(32000)));
-  await expect(page.locator('#hypertranscript')).toContainText('cancelled');
-  expect(await page.evaluate(() => window.__tinyRequest)).toBeUndefined();
-});
 
 test('completion in background preserves the open project and saves the result', async ({ page }) => {
   await mock(page, 'hold'); await ready(page);
@@ -143,26 +131,6 @@ test('a background error preserves the open transcript and removes the pending r
   await expect(page.locator('#transcript-ready-notice')).toContainText('Network unavailable');
 });
 
-test('cancelling a model download aborts its fetch and clears the pending project', async ({ page }) => {
-  await mock(page, 'download'); await ready(page);
-  await page.evaluate(() => {
-    const fetch = window.fetch;
-    window.fetch = (url, options) => {
-      if (!String(url).startsWith(window.HyperaudioTinyASR.base)) return fetch(url, options);
-      window.__tinyDownloadStarted = true;
-      return new Promise((resolve, reject) => options.signal.addEventListener('abort', () => {
-        window.__tinyDownloadAborted = true;
-        reject(new DOMException('Aborted', 'AbortError'));
-      }));
-    };
-  });
-  await start(page);
-  await expect.poll(() => page.evaluate(() => window.__tinyDownloadStarted)).toBe(true);
-  await page.locator('[data-tinyasr-cancel]').click();
-  expect(await page.evaluate(() => window.__tinyDownloadAborted)).toBe(true);
-  await expect(page.locator('.recents-row-transcribing')).toHaveCount(0);
-  await expect(page.locator('#hypertranscript')).toContainText('cancelled');
-});
 
 test('a successful worker is reused, then retired after idle', async ({ page }) => {
   await page.addInitScript(() => { window.TINYASR_WORKER_IDLE_MS = 1000; });
@@ -177,16 +145,14 @@ test('a successful worker is reused, then retired after idle', async ({ page }) 
   expect(await page.evaluate(() => window.__tinyCreated)).toBe(2);
 });
 
-test('common progress advances while a window runs and cancellation stops delayed completion', async ({ page }) => {
+test('common progress advances while a window runs and completes without a cancel control', async ({ page }) => {
   await mock(page, 'hold'); await ready(page); await start(page);
   await expect(page.locator('.transcribing-msg')).toContainText('50%');
   await page.evaluate(() => window.__tinyWorker.onmessage({ data: { type: 'progress', phase: 'transcribe', detail: { stage: 'run', window: 0, windows: 1, seconds: 2 } } }));
   await expect.poll(() => page.locator('.transcribing-msg').textContent()).not.toContain('0%');
   await page.evaluate((output) => window.__tinyWorker.onmessage({ data: { type: 'result', output } }), output);
-  await page.locator('[data-tinyasr-cancel]').click();
-  await page.waitForTimeout(1000);
-  await expect(page.locator('#hypertranscript')).toContainText('cancelled');
-  expect(await page.evaluate(async () => (await HyperaudioSave.library.list()).length)).toBe(1);
+  await expect(page.locator('[data-tinyasr-cancel]')).toHaveCount(0);
+  await expect(page.locator('#hypertranscript')).toContainText('Ciao, mondo.');
 });
 
 async function assetWorker(page) {
@@ -252,17 +218,6 @@ test('permanent download errors do not retry and use the standard error card', a
   expect(calls).toBe(1);
 });
 
-test('cancellation during retry backoff makes no further download attempt', async ({ page }) => {
-  await assetWorker(page); await ready(page);
-  let calls = 0;
-  await page.route('https://raw.githubusercontent.com/**', (route) => { calls++; return route.fulfill({ status: 503 }); });
-  await start(page);
-  await expect(page.locator('.transcribing-msg')).toContainText('Retrying');
-  await page.locator('[data-tinyasr-cancel]').click();
-  await page.waitForTimeout(1200);
-  expect(calls).toBe(1);
-  await expect(page.locator('#hypertranscript')).toContainText('cancelled');
-});
 
 test('Settings groups length sidecars with their model and removes shared assets with the last model', async ({ page }) => {
   await ready(page);
@@ -309,14 +264,15 @@ test('an interrupted response is retried without caching the partial stream', as
 });
 
 for (const width of [1280, 390]) {
-  test(`all four experimental tabs and the form fit a ${width}px viewport`, async ({ page }) => {
+  test(`the existing experimental tabs and TinyASR form fit a ${width}px viewport`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await ready(page);
     await page.evaluate(() => {
       document.getElementById('setting-experimental').click();
       document.getElementById('transcribe-modal').checked = true;
-      document.querySelector('input[aria-label="TinyASR"]').click();
+      document.querySelector('input[aria-label="More languages"]').click();
     });
+    await page.selectOption('#more-languages-model', 'tinyasr');
     await expect(page.locator('#tinyasr-panel')).toBeVisible();
     const sizes = await page.locator('#transcribe-modal + .modal .modal-box').evaluate((el) => {
       const box = el.getBoundingClientRect();
@@ -344,4 +300,37 @@ test('all experimental language choices are unique and submit their exact decode
   expect(await page.evaluate(() => HyperaudioSave.getProjectLanguage())).toBe('sr-Latn');
   expect(info.parameters.language).toBe('sr_latn');
   expect(info.modelId).toContain('bg-sr-hr-bs-sl-mk.tzf.gz');
+});
+
+
+for (const [languages, expected] of [[['fr-CA', 'en-US'], 'fr'], [['xx', 'es-MX'], 'es'], [['zh-TW'], 'zh-Hant'], [['xx'], 'en']]) {
+  test(`initial language follows browser preferences ${languages.join(',')}`, async ({ page }) => {
+    await ready(page, languages);
+    await expect(page.locator('#tinyasr-language')).toHaveValue(expected);
+  });
+}
+
+test('More languages switches between independent clients and remembers TinyASR and its language', async ({ page }) => {
+  await ready(page, ['de-DE']);
+  await page.evaluate(() => {
+    document.getElementById('setting-experimental').click();
+    document.getElementById('transcribe-modal').checked = true;
+    document.querySelector('input[aria-label="More languages"]').click();
+  });
+  await expect(page.locator('input[aria-label="TinyASR"]')).toHaveCount(0);
+  await expect(page.locator('#more-languages-controls')).toBeVisible();
+  await expect(page.locator('#tinyasr-panel')).toBeHidden();
+  await page.selectOption('#more-languages-model', 'tinyasr');
+  await expect(page.locator('#more-languages-controls')).toBeHidden();
+  await expect(page.locator('#tinyasr-panel')).toBeVisible();
+  await expect(page.locator('#tinyasr-language')).toHaveValue('de');
+  await page.selectOption('#tinyasr-language', 'it');
+  await page.reload();
+  await page.evaluate(() => { document.getElementById('transcribe-modal').checked = true; });
+  await expect(page.locator('#more-languages-model')).toHaveValue('tinyasr');
+  await expect(page.locator('#tinyasr-language')).toHaveValue('it');
+  await expect(page.locator('#tinyasr-panel')).toBeVisible();
+  await page.selectOption('#more-languages-model', 'swecha-gonthuka-te');
+  await expect(page.locator('#more-languages-controls')).toBeVisible();
+  await expect(page.locator('#tinyasr-panel')).toBeHidden();
 });
