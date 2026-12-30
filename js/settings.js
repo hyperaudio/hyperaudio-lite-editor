@@ -1,7 +1,7 @@
 /**
  * settings.js
  * (C) The Hyperaudio Project
- * @version 1.3.61 — last changed in release 1.3.61
+ * @version 1.3.65 — last changed in release 1.3.65
  * @license AGPL-3.0-only
  *
  * The settings modal (#615): the user's choices, as opposed to the project's.
@@ -41,6 +41,7 @@
     // (#827), so the one-time update below leaves them alone.
     playOnDoubleClickRevised: true,
     underlineCurrentWord: true, // a line under the word the player is on (#804)
+    skipSeconds: 5,             // how far Ctrl+J and Ctrl+L skip back and forward (#909)
     selectionBar: true,         // Strike out and Export beside a transcript selection (#803)
     // Which reading rate the caption editor shows (#639): 'cps', 'wpm' or
     // 'none'. Characters per second is the streaming convention and the
@@ -449,6 +450,21 @@
           : DEFAULTS.captionLineLength;
         set('captionLineLength', clamped);
         lineLength.value = String(clamped);   // show what was actually taken
+      });
+    }
+
+    // how far the playback keys skip (#909), whole seconds from 1 to 60
+    const skip = byId('setting-skip-seconds');
+    if (skip !== null) {
+      skip.value = String(get('skipSeconds'));
+      skip.addEventListener('change', () => {
+        const typed = String(skip.value).trim();
+        const asked = typed === '' ? NaN : Number(typed);
+        const clamped = Number.isFinite(asked) && asked > 0
+          ? Math.min(60, Math.max(1, Math.round(asked)))
+          : DEFAULTS.skipSeconds;
+        set('skipSeconds', clamped);
+        skip.value = String(clamped);
       });
     }
 

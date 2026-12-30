@@ -20,7 +20,7 @@
  */
 'use strict';
 
-const VERSION = '1.3.64';
+const VERSION = '1.3.65';
 const PREFIX = 'hyperaudio-editor-';
 const CACHE = PREFIX + VERSION;
 // the old worker's cache. Finding it means this visitor was pinned.
@@ -31,11 +31,12 @@ const LEGACY_CACHES = ['pwa'];
 // (see keyFor), so nothing here carries a ?v=. A unit test checks the list
 // against index.html: a script added there and not here fails it.
 const PRECACHE = [
+  'js/tinyasr-config.js', 'js/converters/tinyasr.js', 'js/hyperaudio-lite-editor-tinyasr.js', 'js/tinyasr.worker.js',
   // the page
   './', 'manifest.json',
   // styles
   'css/hyperaudio-lite-editor.css', 'css/hyperaudio-lite-player.css', 'css/tailwind-min.css',
-  // the editor's own scripts, and the three transcription workers
+  // the editor's own scripts, and the four transcription workers
   'js/a11y.js', 'js/audio-source.js', 'js/caption-abbreviations.js', 'js/cloud-audio.js',
   'js/caption-speaker-colours.js', 'js/caption.js', 'js/editor-audio-cut.js',
   'js/editor-core.js', 'js/editor-file-menu.js', 'js/editor-main.js',
@@ -52,7 +53,7 @@ const PRECACHE = [
   'js/language-guess.js', 'js/media-export.js', 'js/media-first-frame.js',
   'js/media-posters.js', 'js/media-unplayable.js', 'js/original-media-download.js', 'js/caption-rows.js', 'js/caption-history.js',
   'js/paragraph-timecodes.js', 'js/parakeet.worker.js', 'js/more-languages.worker.js',
-  'js/paragraph-rule.js', 'js/responsive.js', 'js/search-match.js', 'js/settings.js', 'js/shortcuts.js', 'js/stream-stretch.js', 'js/tour.js', 'js/tpme.js', 'js/transcribe-prefs.js', 'js/transcription-progress.js',
+  'js/paragraph-rule.js', 'js/responsive.js', 'js/search-match.js', 'js/settings.js', 'js/shortcuts.js', 'js/playback-keys.js', 'js/stream-stretch.js', 'js/tour.js', 'js/tpme.js', 'js/transcribe-prefs.js', 'js/transcription-progress.js',
   'js/transcript-bench.js', 'js/transcript-doc-export.js', 'js/transcript-gateway.js',
   'js/transcript-history.js', 'js/transcript-lifecycle.js', 'js/transcript-maintenance.js',
   'js/transcript-selection.js', 'js/selection-length.js', 'js/selection-menu.js', 'js/transcript-serializer.js', 'js/transcript-to-ionosphere.js', 'js/whisper-json-import.js',

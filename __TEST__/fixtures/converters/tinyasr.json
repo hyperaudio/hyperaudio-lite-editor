@@ -1,0 +1,137 @@
+{
+  "words": [
+    {
+      "text": "Oggi",
+      "start": 0.04,
+      "end": 0.16
+    },
+    {
+      "text": "proviamo",
+      "start": 0.32,
+      "end": 0.72
+    },
+    {
+      "text": "un",
+      "start": 0.72,
+      "end": 0.76
+    },
+    {
+      "text": "sistema",
+      "start": 0.96,
+      "end": 1.36
+    },
+    {
+      "text": "di",
+      "start": 1.36,
+      "end": 1.4
+    },
+    {
+      "text": "trascrizione",
+      "start": 1.56,
+      "end": 2
+    },
+    {
+      "text": "locale.",
+      "start": 2.2,
+      "end": 2.52
+    },
+    {
+      "text": "Le",
+      "start": 2.84,
+      "end": 2.88
+    },
+    {
+      "text": "parole",
+      "start": 3.08,
+      "end": 3.28
+    },
+    {
+      "text": "devono",
+      "start": 3.44,
+      "end": 3.8
+    },
+    {
+      "text": "seguire",
+      "start": 3.8,
+      "end": 4.16
+    },
+    {
+      "text": "la",
+      "start": 4.16,
+      "end": 4.32
+    },
+    {
+      "text": "voce",
+      "start": 4.32,
+      "end": 4.52
+    },
+    {
+      "text": "e",
+      "start": 4.52,
+      "end": 4.64
+    },
+    {
+      "text": "restare",
+      "start": 4.64,
+      "end": 4.92
+    },
+    {
+      "text": "sincronizzate",
+      "start": 5.08,
+      "end": 5.88
+    },
+    {
+      "text": "con",
+      "start": 5.88,
+      "end": 6.04
+    },
+    {
+      "text": "il",
+      "start": 6.04,
+      "end": 6.08
+    },
+    {
+      "text": "video.",
+      "start": 6.24,
+      "end": 6.28
+    },
+    {
+      "text": "Domani",
+      "start": 6.76,
+      "end": 7
+    },
+    {
+      "text": "leggeremo",
+      "start": 7.16,
+      "end": 7.68
+    },
+    {
+      "text": "insieme",
+      "start": 7.68,
+      "end": 7.72
+    },
+    {
+      "text": "i",
+      "start": 8.04,
+      "end": 8.08
+    },
+    {
+      "text": "risultati",
+      "start": 8.24,
+      "end": 8.76
+    },
+    {
+      "text": "della",
+      "start": 8.76,
+      "end": 8.8
+    },
+    {
+      "text": "prova.",
+      "start": 9.04,
+      "end": 9.24
+    }
+  ],
+  "language": "it",
+  "seconds": 0.7808999998569488,
+  "audioSeconds": 9.5295625
+}
