@@ -1,0 +1,827 @@
+[
+  {
+    "text": "The ",
+    "start": 0.32,
+    "end": 0.4
+  },
+  {
+    "text": "Hyperaudio ",
+    "start": 0.56,
+    "end": 1.44
+  },
+  {
+    "text": "Lite ",
+    "start": 1.52,
+    "end": 1.76
+  },
+  {
+    "text": "Editor ",
+    "start": 1.84,
+    "end": 2.16
+  },
+  {
+    "text": "makes ",
+    "start": 2.4,
+    "end": 2.56
+  },
+  {
+    "text": "audio ",
+    "start": 2.64,
+    "end": 2.96
+  },
+  {
+    "text": "and ",
+    "start": 2.96,
+    "end": 3.04
+  },
+  {
+    "text": "video ",
+    "start": 3.2,
+    "end": 3.28
+  },
+  {
+    "text": "more ",
+    "start": 3.52,
+    "end": 3.6
+  },
+  {
+    "text": "accessible ",
+    "start": 3.84,
+    "end": 4.4
+  },
+  {
+    "text": "by ",
+    "start": 4.56,
+    "end": 4.64
+  },
+  {
+    "text": "creating ",
+    "start": 4.8,
+    "end": 5.2
+  },
+  {
+    "text": "captions ",
+    "start": 5.36,
+    "end": 5.68
+  },
+  {
+    "text": "and ",
+    "start": 5.84,
+    "end": 5.92
+  },
+  {
+    "text": "interactive ",
+    "start": 6.08,
+    "end": 6.64
+  },
+  {
+    "text": "transcripts. ",
+    "start": 6.72,
+    "end": 7.6
+  },
+  {
+    "text": "The ",
+    "start": 8.16,
+    "end": 8.24
+  },
+  {
+    "text": "first ",
+    "start": 8.48,
+    "end": 8.56
+  },
+  {
+    "text": "step ",
+    "start": 8.8,
+    "end": 8.96
+  },
+  {
+    "text": "is ",
+    "start": 9.04,
+    "end": 9.12
+  },
+  {
+    "text": "to ",
+    "start": 9.28,
+    "end": 9.36
+  },
+  {
+    "text": "transcribe ",
+    "start": 9.44,
+    "end": 9.92
+  },
+  {
+    "text": "your ",
+    "start": 10.08,
+    "end": 10.16
+  },
+  {
+    "text": "content. ",
+    "start": 10.32,
+    "end": 10.72
+  },
+  {
+    "text": "Choose ",
+    "start": 11.36,
+    "end": 11.76
+  },
+  {
+    "text": "from ",
+    "start": 11.84,
+    "end": 11.92
+  },
+  {
+    "text": "several ",
+    "start": 12,
+    "end": 12.32
+  },
+  {
+    "text": "speech ",
+    "start": 12.32,
+    "end": 12.64
+  },
+  {
+    "text": "to ",
+    "start": 12.8,
+    "end": 12.88
+  },
+  {
+    "text": "text ",
+    "start": 12.96,
+    "end": 13.2
+  },
+  {
+    "text": "engines. ",
+    "start": 13.28,
+    "end": 13.6
+  },
+  {
+    "text": "On ",
+    "start": 13.92,
+    "end": 14
+  },
+  {
+    "text": "device ",
+    "start": 14.16,
+    "end": 14.4
+  },
+  {
+    "text": "there's ",
+    "start": 14.48,
+    "end": 14.8
+  },
+  {
+    "text": "a ",
+    "start": 14.72,
+    "end": 14.8
+  },
+  {
+    "text": "Parakeet ",
+    "start": 14.88,
+    "end": 15.44
+  },
+  {
+    "text": "and ",
+    "start": 15.52,
+    "end": 15.6
+  },
+  {
+    "text": "Whisper ",
+    "start": 15.6,
+    "end": 15.92
+  },
+  {
+    "text": "model, ",
+    "start": 16.16,
+    "end": 16.24
+  },
+  {
+    "text": "or ",
+    "start": 16.48,
+    "end": 16.56
+  },
+  {
+    "text": "for ",
+    "start": 16.72,
+    "end": 16.8
+  },
+  {
+    "text": "faster ",
+    "start": 16.88,
+    "end": 17.2
+  },
+  {
+    "text": "processing ",
+    "start": 17.28,
+    "end": 17.68
+  },
+  {
+    "text": "and ",
+    "start": 17.76,
+    "end": 17.84
+  },
+  {
+    "text": "longer ",
+    "start": 17.92,
+    "end": 18.24
+  },
+  {
+    "text": "content, ",
+    "start": 18.32,
+    "end": 18.64
+  },
+  {
+    "text": "you ",
+    "start": 18.8,
+    "end": 18.88
+  },
+  {
+    "text": "can ",
+    "start": 18.96,
+    "end": 19.04
+  },
+  {
+    "text": "connect ",
+    "start": 19.04,
+    "end": 19.36
+  },
+  {
+    "text": "to ",
+    "start": 19.36,
+    "end": 19.44
+  },
+  {
+    "text": "Assembly ",
+    "start": 19.6,
+    "end": 20.08
+  },
+  {
+    "text": "AI, ",
+    "start": 20.16,
+    "end": 20.4
+  },
+  {
+    "text": "Deepgram, ",
+    "start": 20.64,
+    "end": 21.2
+  },
+  {
+    "text": "or ",
+    "start": 21.44,
+    "end": 21.52
+  },
+  {
+    "text": "to ",
+    "start": 21.6,
+    "end": 21.68
+  },
+  {
+    "text": "Parakeet ",
+    "start": 21.76,
+    "end": 22.32
+  },
+  {
+    "text": "in ",
+    "start": 22.56,
+    "end": 22.64
+  },
+  {
+    "text": "the ",
+    "start": 22.64,
+    "end": 22.72
+  },
+  {
+    "text": "cloud. ",
+    "start": 22.8,
+    "end": 23.36
+  },
+  {
+    "text": "Once ",
+    "start": 24.32,
+    "end": 24.72
+  },
+  {
+    "text": "transcribed, ",
+    "start": 24.88,
+    "end": 25.44
+  },
+  {
+    "text": "you ",
+    "start": 25.52,
+    "end": 25.6
+  },
+  {
+    "text": "can ",
+    "start": 25.68,
+    "end": 25.76
+  },
+  {
+    "text": "correct ",
+    "start": 25.76,
+    "end": 26.16
+  },
+  {
+    "text": "the ",
+    "start": 26.16,
+    "end": 26.24
+  },
+  {
+    "text": "transcript ",
+    "start": 26.24,
+    "end": 26.64
+  },
+  {
+    "text": "and ",
+    "start": 26.72,
+    "end": 26.8
+  },
+  {
+    "text": "add ",
+    "start": 26.88,
+    "end": 26.96
+  },
+  {
+    "text": "speaker ",
+    "start": 27.12,
+    "end": 27.44
+  },
+  {
+    "text": "names. ",
+    "start": 27.52,
+    "end": 27.76
+  },
+  {
+    "text": "Just ",
+    "start": 28,
+    "end": 28.24
+  },
+  {
+    "text": "edit ",
+    "start": 28.32,
+    "end": 28.56
+  },
+  {
+    "text": "the ",
+    "start": 28.64,
+    "end": 28.72
+  },
+  {
+    "text": "transcript ",
+    "start": 28.72,
+    "end": 29.12
+  },
+  {
+    "text": "like ",
+    "start": 29.2,
+    "end": 29.28
+  },
+  {
+    "text": "you ",
+    "start": 29.36,
+    "end": 29.44
+  },
+  {
+    "text": "would ",
+    "start": 29.52,
+    "end": 29.6
+  },
+  {
+    "text": "any ",
+    "start": 29.68,
+    "end": 29.76
+  },
+  {
+    "text": "other ",
+    "start": 29.92,
+    "end": 30
+  },
+  {
+    "text": "text ",
+    "start": 30.08,
+    "end": 30.24
+  },
+  {
+    "text": "and ",
+    "start": 30.32,
+    "end": 30.4
+  },
+  {
+    "text": "we'll ",
+    "start": 30.48,
+    "end": 30.8
+  },
+  {
+    "text": "look ",
+    "start": 30.8,
+    "end": 30.88
+  },
+  {
+    "text": "after ",
+    "start": 30.96,
+    "end": 31.12
+  },
+  {
+    "text": "the ",
+    "start": 31.2,
+    "end": 31.28
+  },
+  {
+    "text": "timings. ",
+    "start": 31.44,
+    "end": 31.84
+  },
+  {
+    "text": "Tidy ",
+    "start": 32.96,
+    "end": 33.52
+  },
+  {
+    "text": "up ",
+    "start": 33.6,
+    "end": 33.68
+  },
+  {
+    "text": "your ",
+    "start": 33.76,
+    "end": 33.84
+  },
+  {
+    "text": "content, ",
+    "start": 33.92,
+    "end": 34.16
+  },
+  {
+    "text": "strike ",
+    "start": 34.32,
+    "end": 34.64
+  },
+  {
+    "text": "out ",
+    "start": 34.64,
+    "end": 34.72
+  },
+  {
+    "text": "filler ",
+    "start": 34.8,
+    "end": 35.04
+  },
+  {
+    "text": "words ",
+    "start": 35.28,
+    "end": 35.52
+  },
+  {
+    "text": "or ",
+    "start": 35.6,
+    "end": 35.68
+  },
+  {
+    "text": "any ",
+    "start": 35.68,
+    "end": 35.76
+  },
+  {
+    "text": "unwanted ",
+    "start": 35.84,
+    "end": 36.24
+  },
+  {
+    "text": "text ",
+    "start": 36.32,
+    "end": 36.48
+  },
+  {
+    "text": "and ",
+    "start": 36.56,
+    "end": 36.64
+  },
+  {
+    "text": "remove ",
+    "start": 36.72,
+    "end": 36.96
+  },
+  {
+    "text": "gaps ",
+    "start": 37.04,
+    "end": 37.36
+  },
+  {
+    "text": "and ",
+    "start": 37.44,
+    "end": 37.52
+  },
+  {
+    "text": "silences, ",
+    "start": 37.6,
+    "end": 38.16
+  },
+  {
+    "text": "all ",
+    "start": 38.4,
+    "end": 38.48
+  },
+  {
+    "text": "while ",
+    "start": 38.64,
+    "end": 38.8
+  },
+  {
+    "text": "the ",
+    "start": 38.88,
+    "end": 38.96
+  },
+  {
+    "text": "timings ",
+    "start": 39.04,
+    "end": 39.36
+  },
+  {
+    "text": "stay ",
+    "start": 39.44,
+    "end": 39.68
+  },
+  {
+    "text": "perfectly ",
+    "start": 39.76,
+    "end": 40.16
+  },
+  {
+    "text": "in ",
+    "start": 40.24,
+    "end": 40.32
+  },
+  {
+    "text": "sync. ",
+    "start": 40.48,
+    "end": 40.88
+  },
+  {
+    "text": "When ",
+    "start": 41.68,
+    "end": 41.92
+  },
+  {
+    "text": "you're ",
+    "start": 42,
+    "end": 42.32
+  },
+  {
+    "text": "happy ",
+    "start": 42.32,
+    "end": 42.56
+  },
+  {
+    "text": "with ",
+    "start": 42.56,
+    "end": 42.64
+  },
+  {
+    "text": "your ",
+    "start": 42.72,
+    "end": 42.8
+  },
+  {
+    "text": "transcript, ",
+    "start": 42.88,
+    "end": 43.36
+  },
+  {
+    "text": "check ",
+    "start": 43.6,
+    "end": 43.76
+  },
+  {
+    "text": "your ",
+    "start": 43.84,
+    "end": 43.92
+  },
+  {
+    "text": "captions ",
+    "start": 44,
+    "end": 44.24
+  },
+  {
+    "text": "and ",
+    "start": 44.4,
+    "end": 44.48
+  },
+  {
+    "text": "tweak ",
+    "start": 44.56,
+    "end": 44.88
+  },
+  {
+    "text": "them ",
+    "start": 45.04,
+    "end": 45.12
+  },
+  {
+    "text": "right ",
+    "start": 45.28,
+    "end": 45.36
+  },
+  {
+    "text": "in ",
+    "start": 45.52,
+    "end": 45.6
+  },
+  {
+    "text": "the ",
+    "start": 45.76,
+    "end": 45.84
+  },
+  {
+    "text": "editor. ",
+    "start": 46,
+    "end": 46.4
+  },
+  {
+    "text": "Finally, ",
+    "start": 47.84,
+    "end": 48.24
+  },
+  {
+    "text": "export ",
+    "start": 48.72,
+    "end": 49.04
+  },
+  {
+    "text": "in ",
+    "start": 49.2,
+    "end": 49.28
+  },
+  {
+    "text": "a ",
+    "start": 49.36,
+    "end": 49.44
+  },
+  {
+    "text": "number ",
+    "start": 49.44,
+    "end": 49.6
+  },
+  {
+    "text": "of ",
+    "start": 49.6,
+    "end": 49.68
+  },
+  {
+    "text": "formats ",
+    "start": 49.68,
+    "end": 50
+  },
+  {
+    "text": "to ",
+    "start": 50.08,
+    "end": 50.16
+  },
+  {
+    "text": "associate ",
+    "start": 50.32,
+    "end": 50.64
+  },
+  {
+    "text": "with ",
+    "start": 50.72,
+    "end": 50.8
+  },
+  {
+    "text": "your ",
+    "start": 50.88,
+    "end": 50.96
+  },
+  {
+    "text": "audiovisual ",
+    "start": 51.04,
+    "end": 51.76
+  },
+  {
+    "text": "media, ",
+    "start": 51.76,
+    "end": 52.08
+  },
+  {
+    "text": "burn ",
+    "start": 52.32,
+    "end": 52.56
+  },
+  {
+    "text": "in ",
+    "start": 52.56,
+    "end": 52.8
+  },
+  {
+    "text": "captions ",
+    "start": 52.88,
+    "end": 53.12
+  },
+  {
+    "text": "ready ",
+    "start": 53.36,
+    "end": 53.6
+  },
+  {
+    "text": "for ",
+    "start": 53.6,
+    "end": 53.68
+  },
+  {
+    "text": "social ",
+    "start": 53.84,
+    "end": 53.92
+  },
+  {
+    "text": "media ",
+    "start": 54.08,
+    "end": 54.32
+  },
+  {
+    "text": "use, ",
+    "start": 54.48,
+    "end": 54.56
+  },
+  {
+    "text": "or ",
+    "start": 54.72,
+    "end": 54.8
+  },
+  {
+    "text": "use ",
+    "start": 54.96,
+    "end": 55.04
+  },
+  {
+    "text": "the ",
+    "start": 55.12,
+    "end": 55.2
+  },
+  {
+    "text": "Hyperaudio ",
+    "start": 55.28,
+    "end": 56
+  },
+  {
+    "text": "Lite ",
+    "start": 56.16,
+    "end": 56.4
+  },
+  {
+    "text": "Library ",
+    "start": 56.48,
+    "end": 56.72
+  },
+  {
+    "text": "or ",
+    "start": 56.88,
+    "end": 56.96
+  },
+  {
+    "text": "WordPress ",
+    "start": 57.12,
+    "end": 57.6
+  },
+  {
+    "text": "plugin ",
+    "start": 57.68,
+    "end": 58
+  },
+  {
+    "text": "to ",
+    "start": 58.32,
+    "end": 58.4
+  },
+  {
+    "text": "embed ",
+    "start": 58.48,
+    "end": 58.96
+  },
+  {
+    "text": "interactive ",
+    "start": 59.12,
+    "end": 59.68
+  },
+  {
+    "text": "transcripts ",
+    "start": 59.76,
+    "end": 60.32
+  },
+  {
+    "text": "directly ",
+    "start": 60.4,
+    "end": 60.88
+  },
+  {
+    "text": "into ",
+    "start": 61.04,
+    "end": 61.12
+  },
+  {
+    "text": "your ",
+    "start": 61.28,
+    "end": 61.36
+  },
+  {
+    "text": "website. ",
+    "start": 61.6,
+    "end": 62.32
+  }
+]

@@ -3,7 +3,7 @@
  * .hyperaudio PROJECT SAVE — format, container, OPFS working copy, UI
  * ============================================================================
  *
- * @version 1.3.64 — last changed in release 1.3.64
+ * @version 1.3.65 — last changed in release 1.3.65
  *
  * Implements the .hyperaudio format v1.2 (normative spec:
  * docs/hyperaudio-format.md — originated in issue #403). 1.1 added media.kind
@@ -4464,7 +4464,7 @@
   function wireCapture() {
     // The original media File, captured at the existing engine file inputs —
     // no engine code is touched.
-    ['#file-input', '#parakeet-file-input', '#deepgram-file', '#assemblyai-file', '#parakeet-hf-file', '#more-languages-file',
+    ['#file-input', '#parakeet-file-input', '#deepgram-file', '#assemblyai-file', '#parakeet-hf-file', '#more-languages-file', '#tinyasr-file',
       // the local media chosen beside an imported caption file
       '#srt-file', '#vtt-file', '#deepgram-json-file', '#whisper-json-file']
       .forEach((selector) => {

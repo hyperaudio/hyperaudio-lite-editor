@@ -1,0 +1,566 @@
+[
+  {
+    "code": "am",
+    "file": "am.tzf.gz",
+    "language": "am",
+    "words": 0
+  },
+  {
+    "code": "ar-DZ",
+    "file": "ar.tzf.gz",
+    "language": "ar-DZ",
+    "words": 0
+  },
+  {
+    "code": "ar-EG",
+    "file": "ar.tzf.gz",
+    "language": "ar-EG",
+    "words": 0
+  },
+  {
+    "code": "ar-Gulf",
+    "file": "ar.tzf.gz",
+    "language": "ar",
+    "words": 0
+  },
+  {
+    "code": "ar-IQ",
+    "file": "ar.tzf.gz",
+    "language": "ar-IQ",
+    "words": 0
+  },
+  {
+    "code": "ar-Levantine",
+    "file": "ar.tzf.gz",
+    "language": "ar",
+    "words": 0
+  },
+  {
+    "code": "ar-LY",
+    "file": "ar.tzf.gz",
+    "language": "ar-LY",
+    "words": 0
+  },
+  {
+    "code": "ar-MR",
+    "file": "ar.tzf.gz",
+    "language": "ar-MR",
+    "words": 0
+  },
+  {
+    "code": "ar-MA",
+    "file": "ar.tzf.gz",
+    "language": "ar-MA",
+    "words": 0
+  },
+  {
+    "code": "ar",
+    "file": "ar.tzf.gz",
+    "language": "ar",
+    "words": 0
+  },
+  {
+    "code": "ar-SD",
+    "file": "ar.tzf.gz",
+    "language": "ar-SD",
+    "words": 0
+  },
+  {
+    "code": "ar-TN",
+    "file": "ar.tzf.gz",
+    "language": "ar-TN",
+    "words": 0
+  },
+  {
+    "code": "ar-YE",
+    "file": "ar.tzf.gz",
+    "language": "ar-YE",
+    "words": 0
+  },
+  {
+    "code": "be",
+    "file": "be.tzf.gz",
+    "language": "be",
+    "words": 0
+  },
+  {
+    "code": "bs",
+    "file": "bg-sr-hr-bs-sl-mk.tzf.gz",
+    "language": "bs",
+    "words": 0
+  },
+  {
+    "code": "bg",
+    "file": "bg-sr-hr-bs-sl-mk.tzf.gz",
+    "language": "bg",
+    "words": 0
+  },
+  {
+    "code": "hr",
+    "file": "bg-sr-hr-bs-sl-mk.tzf.gz",
+    "language": "hr",
+    "words": 0
+  },
+  {
+    "code": "mk",
+    "file": "bg-sr-hr-bs-sl-mk.tzf.gz",
+    "language": "mk",
+    "words": 0
+  },
+  {
+    "code": "sr",
+    "file": "bg-sr-hr-bs-sl-mk.tzf.gz",
+    "language": "sr",
+    "words": 0
+  },
+  {
+    "code": "sr_latn",
+    "file": "bg-sr-hr-bs-sl-mk.tzf.gz",
+    "language": "sr-Latn",
+    "words": 0
+  },
+  {
+    "code": "sl",
+    "file": "bg-sr-hr-bs-sl-mk.tzf.gz",
+    "language": "sl",
+    "words": 0
+  },
+  {
+    "code": "bn",
+    "file": "bn.tzf.gz",
+    "language": "bn",
+    "words": 0
+  },
+  {
+    "code": "el",
+    "file": "el.tzf.gz",
+    "language": "el",
+    "words": 0
+  },
+  {
+    "code": "it",
+    "file": "en-es-it-pt.tzf.gz",
+    "language": "it",
+    "words": 0
+  },
+  {
+    "code": "pt",
+    "file": "en-es-it-pt.tzf.gz",
+    "language": "pt",
+    "words": 0
+  },
+  {
+    "code": "es",
+    "file": "en-es-it-pt.tzf.gz",
+    "language": "es",
+    "words": 0
+  },
+  {
+    "code": "km",
+    "file": "en-km.tzf.gz",
+    "language": "km",
+    "words": 0
+  },
+  {
+    "code": "en",
+    "file": "en-ru-uk.tzf.gz",
+    "language": "en",
+    "words": 0
+  },
+  {
+    "code": "ru",
+    "file": "en-ru-uk.tzf.gz",
+    "language": "ru",
+    "words": 0
+  },
+  {
+    "code": "uk",
+    "file": "en-ru-uk.tzf.gz",
+    "language": "uk",
+    "words": 0
+  },
+  {
+    "code": "fa",
+    "file": "fa.tzf.gz",
+    "language": "fa",
+    "words": 0
+  },
+  {
+    "code": "fr",
+    "file": "fr-de.tzf.gz",
+    "language": "fr",
+    "words": 0
+  },
+  {
+    "code": "de",
+    "file": "fr-de.tzf.gz",
+    "language": "de",
+    "words": 0
+  },
+  {
+    "code": "as",
+    "file": "gu-bn-pa-si-or-as.tzf.gz",
+    "language": "as",
+    "words": 0
+  },
+  {
+    "code": "gu",
+    "file": "gu-bn-pa-si-or-as.tzf.gz",
+    "language": "gu",
+    "words": 0
+  },
+  {
+    "code": "or",
+    "file": "gu-bn-pa-si-or-as.tzf.gz",
+    "language": "or",
+    "words": 0
+  },
+  {
+    "code": "pa",
+    "file": "gu-bn-pa-si-or-as.tzf.gz",
+    "language": "pa",
+    "words": 0
+  },
+  {
+    "code": "si",
+    "file": "gu-bn-pa-si-or-as.tzf.gz",
+    "language": "si",
+    "words": 0
+  },
+  {
+    "code": "he",
+    "file": "he.tzf.gz",
+    "language": "he",
+    "words": 0
+  },
+  {
+    "code": "hi",
+    "file": "hi-mr-ur.tzf.gz",
+    "language": "hi",
+    "words": 0
+  },
+  {
+    "code": "hi-Deva",
+    "file": "hi-mr-ur.tzf.gz",
+    "language": "hi-Deva",
+    "words": 0
+  },
+  {
+    "code": "mr",
+    "file": "hi-mr-ur.tzf.gz",
+    "language": "mr",
+    "words": 0
+  },
+  {
+    "code": "mr-Deva",
+    "file": "hi-mr-ur.tzf.gz",
+    "language": "mr-Deva",
+    "words": 0
+  },
+  {
+    "code": "ur",
+    "file": "hi-mr-ur.tzf.gz",
+    "language": "ur",
+    "words": 0
+  },
+  {
+    "code": "et",
+    "file": "hu-fi-et.tzf.gz",
+    "language": "et",
+    "words": 0
+  },
+  {
+    "code": "fi",
+    "file": "hu-fi-et.tzf.gz",
+    "language": "fi",
+    "words": 0
+  },
+  {
+    "code": "hu",
+    "file": "hu-fi-et.tzf.gz",
+    "language": "hu",
+    "words": 0
+  },
+  {
+    "code": "id",
+    "file": "id-ms.tzf.gz",
+    "language": "id",
+    "words": 0
+  },
+  {
+    "code": "ms",
+    "file": "id-ms.tzf.gz",
+    "language": "ms",
+    "words": 0
+  },
+  {
+    "code": "ja",
+    "file": "ja.tzf.gz",
+    "language": "ja",
+    "words": 0
+  },
+  {
+    "code": "ja-Hira",
+    "file": "ja.tzf.gz",
+    "language": "ja-Hira",
+    "words": 0
+  },
+  {
+    "code": "ja-Kana",
+    "file": "ja.tzf.gz",
+    "language": "ja-Kana",
+    "words": 0
+  },
+  {
+    "code": "hy",
+    "file": "ka-hy.tzf.gz",
+    "language": "hy",
+    "words": 0
+  },
+  {
+    "code": "ka",
+    "file": "ka-hy.tzf.gz",
+    "language": "ka",
+    "words": 0
+  },
+  {
+    "code": "kk",
+    "file": "kk-ky.tzf.gz",
+    "language": "kk",
+    "words": 0
+  },
+  {
+    "code": "ky",
+    "file": "kk-ky.tzf.gz",
+    "language": "ky",
+    "words": 0
+  },
+  {
+    "code": "ko",
+    "file": "ko.tzf.gz",
+    "language": "ko",
+    "words": 0
+  },
+  {
+    "code": "ku-Kurmanji",
+    "file": "ku.tzf.gz",
+    "language": "ku-Latn",
+    "words": 0
+  },
+  {
+    "code": "ku-Sorani",
+    "file": "ku.tzf.gz",
+    "language": "ckb",
+    "words": 0
+  },
+  {
+    "code": "lv",
+    "file": "lt-lv.tzf.gz",
+    "language": "lv",
+    "words": 0
+  },
+  {
+    "code": "lt",
+    "file": "lt-lv.tzf.gz",
+    "language": "lt",
+    "words": 0
+  },
+  {
+    "code": "mn",
+    "file": "mn.tzf.gz",
+    "language": "mn",
+    "words": 0
+  },
+  {
+    "code": "my",
+    "file": "my.tzf.gz",
+    "language": "my",
+    "words": 0
+  },
+  {
+    "code": "af",
+    "file": "nl-sv-no-da-is-af.tzf.gz",
+    "language": "af",
+    "words": 0
+  },
+  {
+    "code": "da",
+    "file": "nl-sv-no-da-is-af.tzf.gz",
+    "language": "da",
+    "words": 0
+  },
+  {
+    "code": "nl",
+    "file": "nl-sv-no-da-is-af.tzf.gz",
+    "language": "nl",
+    "words": 0
+  },
+  {
+    "code": "is",
+    "file": "nl-sv-no-da-is-af.tzf.gz",
+    "language": "is",
+    "words": 0
+  },
+  {
+    "code": "no-Bokmål",
+    "file": "nl-sv-no-da-is-af.tzf.gz",
+    "language": "nb",
+    "words": 0
+  },
+  {
+    "code": "no-Nynorsk",
+    "file": "nl-sv-no-da-is-af.tzf.gz",
+    "language": "nn",
+    "words": 0
+  },
+  {
+    "code": "sv",
+    "file": "nl-sv-no-da-is-af.tzf.gz",
+    "language": "sv",
+    "words": 0
+  },
+  {
+    "code": "cs",
+    "file": "pl-cs-sk.tzf.gz",
+    "language": "cs",
+    "words": 0
+  },
+  {
+    "code": "pl",
+    "file": "pl-cs-sk.tzf.gz",
+    "language": "pl",
+    "words": 0
+  },
+  {
+    "code": "sk",
+    "file": "pl-cs-sk.tzf.gz",
+    "language": "sk",
+    "words": 0
+  },
+  {
+    "code": "sq",
+    "file": "ro-sq.tzf.gz",
+    "language": "sq",
+    "words": 0
+  },
+  {
+    "code": "ro",
+    "file": "ro-sq.tzf.gz",
+    "language": "ro",
+    "words": 0
+  },
+  {
+    "code": "kn",
+    "file": "ta-te-kn-ml.tzf.gz",
+    "language": "kn",
+    "words": 0
+  },
+  {
+    "code": "ml",
+    "file": "ta-te-kn-ml.tzf.gz",
+    "language": "ml",
+    "words": 0
+  },
+  {
+    "code": "ta",
+    "file": "ta-te-kn-ml.tzf.gz",
+    "language": "ta",
+    "words": 0
+  },
+  {
+    "code": "te",
+    "file": "ta-te-kn-ml.tzf.gz",
+    "language": "te",
+    "words": 0
+  },
+  {
+    "code": "tg",
+    "file": "tg.tzf.gz",
+    "language": "tg",
+    "words": 0
+  },
+  {
+    "code": "lo",
+    "file": "th-lo.tzf.gz",
+    "language": "lo",
+    "words": 0
+  },
+  {
+    "code": "th",
+    "file": "th-lo.tzf.gz",
+    "language": "th",
+    "words": 0
+  },
+  {
+    "code": "tk",
+    "file": "tk.tzf.gz",
+    "language": "tk",
+    "words": 0
+  },
+  {
+    "code": "az",
+    "file": "tr-az.tzf.gz",
+    "language": "az",
+    "words": 0
+  },
+  {
+    "code": "tr",
+    "file": "tr-az.tzf.gz",
+    "language": "tr",
+    "words": 0
+  },
+  {
+    "code": "ba",
+    "file": "tt-ba.tzf.gz",
+    "language": "ba",
+    "words": 0
+  },
+  {
+    "code": "tt",
+    "file": "tt-ba.tzf.gz",
+    "language": "tt",
+    "words": 0
+  },
+  {
+    "code": "uz-Cyrl",
+    "file": "uz.tzf.gz",
+    "language": "uz-Cyrl",
+    "words": 0
+  },
+  {
+    "code": "uz-Latin-Russian",
+    "file": "uz.tzf.gz",
+    "language": "uz-Latn",
+    "words": 0
+  },
+  {
+    "code": "uz-Latn",
+    "file": "uz.tzf.gz",
+    "language": "uz-Latn",
+    "words": 0
+  },
+  {
+    "code": "vi",
+    "file": "vi.tzf.gz",
+    "language": "vi",
+    "words": 0
+  },
+  {
+    "code": "yue",
+    "file": "yue.tzf.gz",
+    "language": "yue",
+    "words": 0
+  },
+  {
+    "code": "zh-Hans",
+    "file": "zh.tzf.gz",
+    "language": "zh-Hans",
+    "words": 0
+  },
+  {
+    "code": "zh-Hant",
+    "file": "zh.tzf.gz",
+    "language": "zh-Hant",
+    "words": 0
+  }
+]

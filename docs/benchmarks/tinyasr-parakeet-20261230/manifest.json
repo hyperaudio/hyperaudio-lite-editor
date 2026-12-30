@@ -1,0 +1,15 @@
+{
+  "hardware": "Apple M1, 8 GiB RAM",
+  "baseCommit": "9c70fd41a463d15e0746f815baf5d1c43a3fef6e",
+  "branch": "feat/tinyasr (uncommitted working tree)",
+  "audioURL": "https://lab.hyperaud.io/audio/HLEintroAudio.mp3",
+  "audioSHA256": "aeca105f9760f203aad71c9c7774f6ffbfc39946c63e9ff48bced68694aae8a4",
+  "sourceSHA256": {
+    "index.html": "a0bc05d461796958f429d506c925c91a454891790f130d3efa7ee814f3e1538a",
+    "js/parakeet.worker.js": "065922db723d49f09493cc0233ff54e95dbdd4d44581031d943a1ae3bc27cec9",
+    "js/tinyasr.worker.js": "b1d3ee7ff670ab8196147476752077333b4e645b5364fb2bddaddad7dff69472",
+    "js/tinyasr-config.js": "45ab5ef9fbadfd914e84074f2d1bd6f1011d4cff7c8adb50a0f9cded045bfc6a",
+    "js/hyperaudio-lite-editor-parakeet-local.js": "7f5fe894cea306636c68e7427079c326c1d63703ded0ef89c72c296da84c8b85",
+    "js/hyperaudio-lite-editor-tinyasr.js": "9bc645b7b11c0cacae15e22ef47e34a30e1f416e2c42f6cb620813e13b597b83"
+  }
+}
