@@ -1,31 +1,31 @@
-# Hyperaudio Lite Editor — Contributor License Agreement
+# Hyperaudio Lite Editor – Contributor License Agreement
 
-> ⚠️ **DRAFT — not legal advice.** This document was drafted for review and
-> **must be checked by a qualified lawyer** before it is adopted. Names,
-> jurisdiction, and the signing mechanism below are placeholders for the
-> maintainer to confirm.
+**Version 1.0, 30 December 2026**
 
 Thank you for contributing to Hyperaudio Lite Editor. This Contributor License
 Agreement (the **"Agreement"**) sets out the terms under which You contribute
-material to the project. It exists because the project is distributed under more
-than one license — AGPL-3.0 and a commercial license — and we need your
-permission to include Your contributions under both of them.
+material to the Project. It exists because the Project is distributed under more
+than one license – AGPL-3.0 and a commercial license – and We need Your
+permission to include Your Contributions under both of them.
 
-**You keep the copyright to Your contributions.** This Agreement is a license,
-not an assignment — You are granting rights, not giving them away.
+**You keep the copyright to Your Contributions.** This Agreement is a license,
+not an assignment – You are granting rights, not giving them away.
 
-By signing this Agreement (see [How to sign](#how-to-sign)), You agree to the
-following terms for Your past and future Contributions to the project.
+By signing this Agreement (see "How to sign" below), You agree to the
+following terms for Your past and future Contributions to the Project.
 
 In this Agreement:
 
-- **"Project"** means the Hyperaudio Lite Editor project, and
-  **"We" / "Us" / "the Maintainer"** means **The Hyperaudio Project**, the
-  project's steward.
+- **"Project"** means the Hyperaudio Lite Editor project, at
+  https://github.com/hyperaudio/hyperaudio-lite-editor. It does not include
+  other Hyperaudio repositories.
+- **"We" / "Us" / "the Maintainer"** means **Mark Boas**, who maintains the
+  Project under the name The Hyperaudio Project, and anyone this Agreement is
+  transferred to under section 7.
 - **"You" / "Your"** means the individual or legal entity agreeing to this
   Agreement.
-- **"Contribution"** means any original work of authorship — including any
-  modification to or addition to existing work — that You intentionally submit
+- **"Contribution"** means any original work of authorship – including any
+  modification to or addition to existing work – that You intentionally submit
   to the Project for inclusion in it, in any form and through any medium
   (for example, a pull request, patch, or issue attachment).
 
@@ -72,7 +72,7 @@ You represent that:
    Contributions, You represent that You have received permission to make the
    Contributions on behalf of that employer, that Your employer has waived such
    rights for Your Contributions, or that Your employer has signed a corporate
-   version of this Agreement (see [§6](#6-contributions-on-behalf-of-an-employer)).
+   version of this Agreement (see section 6).
 3. If Your Contribution includes or is based on **third-party materials** (for
    example, code You did not write, subject to another license), You will
    identify those materials and their license in Your submission, to the extent
@@ -100,15 +100,31 @@ must also agree to this Agreement. In that case, references to "You" include
 that entity, and an authorized representative of the entity must sign. Contact
 **mark@hyperaud.io** to arrange this.
 
+## 7. Transfer
+
+We may transfer this Agreement, and the rights You grant in it, to a person or
+organization that takes over the Project, including a company set up to run it.
+They will be bound by the same terms.
+
+## 8. What is recorded when You sign
+
+Signing is handled by CLA Assistant, a separate service that We do not run. It
+keeps a record of Your GitHub account, the version of this Agreement You signed
+and the date. We can see that record and may keep a copy, to show that You gave
+permission. To ask about it, contact **mark@hyperaud.io**.
+
 ## How to sign
 
 We use **[CLA Assistant](https://cla-assistant.io/)**. When You open Your first
-pull request, the CLA Assistant bot will comment with a link to read and sign
-this Agreement electronically (by authenticating with Your GitHub account). Your
-pull request cannot be merged until the CLA status check is green.
+pull request, it comments with a link to read and sign this Agreement
+electronically, using Your GitHub account. We ask You to sign before Your pull
+request is merged.
 
-You only sign **once** — the signature covers all Your future contributions to
-the Project. If You are contributing on behalf of an employer, see
-[§6](#6-contributions-on-behalf-of-an-employer) and contact us first.
+You only sign **once**. The signature covers Your past and future Contributions
+to the Project. If this Agreement changes, You will be asked to sign the new
+version before Your next Contribution is merged.
+
+If You are contributing on behalf of an employer, see
+section 6 and contact us first.
 
 Questions about this Agreement? Contact **mark@hyperaud.io**.
