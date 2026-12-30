@@ -23,7 +23,7 @@ If you are creating an open source application under a license compatible with t
        per-file cache stamps, so a working tree reports the release it is
        becoming. The date is set by the release commit and stays empty until
        then: Settings shows "unreleased" in its place (#615). -->
-  <meta name="release-date" content="2026-12-15">
+  <meta name="release-date" content="">
   <title>Hyperaudio Lite Editor</title>
   <link rel="apple-touch-icon" href="images/icon-192x192.png">
   <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32x32.png">
@@ -61,7 +61,7 @@ If you are creating an open source application under a license compatible with t
   <script src="js/hyperaudio-lite-editor-deepgram.js?v=1.3.59"></script>
   <script src="js/hyperaudio-lite-editor-assemblyai.js?v=1.3.56"></script>
   <script src="js/hyperaudio-lite-editor-parakeet.js?v=1.3.56"></script>
-  <script src="js/transcribe-prefs.js?v=1.3.52"></script>
+  <script src="js/transcribe-prefs.js?v=1.3.65"></script>
   <script src="js/settings.js?v=1.3.65"></script>
   <script src="js/experimental-features.js?v=1.3.52"></script>
   <!-- the tour (#718): driver.js, vendored, and the steps -->
@@ -73,6 +73,9 @@ If you are creating an open source application under a license compatible with t
   <script src="js/hyperaudio-lite-editor-whisper.js?v=1.3.59"></script>
   <script src="js/hyperaudio-lite-editor-parakeet-local.js?v=1.3.59"></script>
   <script src="js/hyperaudio-lite-editor-more-languages.js?v=1.3.59"></script>
+  <script src="js/tinyasr-config.js?v=1.3.65"></script>
+  <script src="js/converters/tinyasr.js?v=1.3.65"></script>
+  <script src="js/hyperaudio-lite-editor-tinyasr.js?v=1.3.65"></script>
   <script src="js/word-alignment.js?v=1.3.8"></script>
   <script src="js/html-json-converter.js?v=1.3.39"></script>
   <script src="js/ionosphere-reader.js?v=1.3.61"></script>
@@ -470,6 +473,35 @@ If you are creating an open source application under a license compatible with t
       </div>
       <div class="modal-action">
         <label id="more-languages-submit-btn" for="transcribe-modal" data-transcribe-submit class="btn btn-primary btn-disabled" aria-disabled="true">TRANSCRIBE</label>
+      </div>
+    </form>
+  </template>
+
+  <!-- TinyASR (#921): small CPU models for older and less powerful
+       computers. Beta, in a tab of its own. -->
+  <template id="tinyasr-template">
+    <form autocomplete="off" novalidate>
+      <div class="mb-3">
+        <input id="tinyasr-file" name="file" type="file" class="file-input w-full max-w-xs" aria-label="Media file to transcribe" title="" />
+        <details class="url-source" style="margin-top:1rem">
+          <summary class="label-text">Transcribe from a URL instead</summary>
+          <input id="tinyasr-media" type="url" autocomplete="url" placeholder="Media or HLS (.m3u8) URL" class="input input-bordered w-full media-link" />
+          <span style="display:block; padding:6px 0 0; font-size:80%; opacity:0.7" class="label-text">The source must allow cross-origin access (CORS).</span>
+        </details>
+        <hr class="my-2 h-0 border border-t-0 border-solid border-neutral-700 opacity-50 dark:border-neutral-200" />
+      </div>
+      <div class="mb-3">
+        <label class="label-text" for="tinyasr-language">Language</label>
+        <select id="tinyasr-language" name="tinyasr-language" class="select select-bordered w-full max-w-xs"></select>
+      </div>
+      <div class="form-text" style="font-size: 90%;">
+        <p style="padding-top:8px">Small and fast. Works well on older computers, with no graphics card needed. Accuracy varies by language.</p>
+        <p>Beta. Speaker labels are not available. Long recordings need more memory.</p>
+        <p>Runs on your CPU, entirely in your browser – no token, nothing uploaded. The model for the chosen language downloads once and is cached (about 30–38&nbsp;MB).</p>
+        <p id="tinyasr-device" style="opacity:0.7"></p>
+      </div>
+      <div class="modal-action">
+        <label id="tinyasr-submit-btn" for="transcribe-modal" data-transcribe-submit class="btn btn-primary btn-disabled" aria-disabled="true">TRANSCRIBE</label>
       </div>
     </form>
   </template>
@@ -1346,19 +1378,23 @@ If you are creating an open source application under a license compatible with t
 
       <div id="local-group">
         <div class="tabs tabs-lifted">
-          <input type="radio" name="local_tabs" class="tab" style="width:150px; white-space:nowrap" aria-label="Parakeet" checked />
+          <input type="radio" name="local_tabs" class="tab" style="width:120px; min-width:76px; white-space:normal; height:auto; min-height:48px; padding:4px 6px; line-height:1.15" aria-label="Parakeet" checked />
           <div class="tab-content bg-base-100 border-base-300 rounded-box p-10">
             <client-parakeet-service templateSelector="#parakeet-local-template"></client-parakeet-service>
           </div>
-          <input type="radio" name="local_tabs" class="tab" style="width:150px; white-space:nowrap" aria-label="Whisper" />
+          <input type="radio" name="local_tabs" class="tab" style="width:120px; min-width:76px; white-space:normal; height:auto; min-height:48px; padding:4px 6px; line-height:1.15" aria-label="Whisper" />
           <div class="tab-content bg-base-100 border-base-300 rounded-box p-10">
             <client-whisper-service templateSelector="#whisper-client-template"></client-whisper-service>
+          </div>
+          <input type="radio" name="local_tabs" class="tab" style="width:120px; min-width:76px; white-space:normal; height:auto; min-height:48px; padding:4px 6px; line-height:1.15" aria-label="TinyASR (Beta)" />
+          <div class="tab-content bg-base-100 border-base-300 rounded-box p-10" id="tinyasr-panel">
+            <client-tinyasr-service templateSelector="#tinyasr-template"></client-tinyasr-service>
           </div>
           <!-- experimental (#815): the tab is out of the page unless Settings
                turns it on. Only its radio is marked: a panel shows only right
                after a checked radio, so the form stays in the page, hidden,
                and the editor's lists of engine inputs find it at load. -->
-          <input type="radio" name="local_tabs" class="tab" style="width:150px; white-space:nowrap" aria-label="More languages" data-experimental />
+          <input type="radio" name="local_tabs" class="tab" style="width:120px; min-width:76px; white-space:normal; height:auto; min-height:48px; padding:4px 6px; line-height:1.15" aria-label="More languages" data-experimental />
           <div class="tab-content bg-base-100 border-base-300 rounded-box p-10" id="more-languages-panel">
             <client-more-languages-service templateSelector="#more-languages-template"></client-more-languages-service>
           </div>
@@ -1493,7 +1529,7 @@ If you are creating an open source application under a license compatible with t
   <script src="js/transcript-lifecycle.js?v=1.2.0"></script>
   <script src="js/transcript-gateway.js?v=1.3.39"></script>
   <script src="js/transcript-maintenance.js?v=1.3.39"></script>
-  <script src="js/editor-core.js?v=1.3.60"></script>
+  <script src="js/editor-core.js?v=1.3.65"></script>
 
 
   <import-deepgram-json></import-deepgram-json>
@@ -1551,10 +1587,10 @@ If you are creating an open source application under a license compatible with t
   <script type="module" src="js/editor-audio-cut.js?v=1.3.59"></script>
 
   <!-- .hyperaudio project save/open + OPFS autosave (spec: docs/format/) -->
-  <script src="js/hyperaudio-save.js?v=1.3.64"></script>
+  <script src="js/hyperaudio-save.js?v=1.3.65"></script>
   <script src="js/tpme.js?v=1.3.64"></script>
   <script src="js/hyperaudio-library.js?v=1.3.56"></script>
-  <script src="js/transcribe-from-project.js?v=1.3.64"></script>
+  <script src="js/transcribe-from-project.js?v=1.3.65"></script>
   <script src="js/transcribe-sources.js?v=1.3.56"></script>
   <script src="js/corrected-text.js?v=1.3.64"></script>
   <script src="js/media-first-frame.js?v=1.3.56"></script>

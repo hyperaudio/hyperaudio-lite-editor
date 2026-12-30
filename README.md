@@ -23,12 +23,19 @@ Portable :iphone:
 
 Transcribe right in your browser, or through a cloud service with your own key.
 
-- **Local (in‑browser, no key, private):** Parakeet and Whisper run entirely on your machine — the audio never leaves the browser. With Settings ▸ Experimental features on, a More languages tab adds models made for one language each, starting with Swecha Gonthuka for Telugu.
+- **Local (in‑browser, no key, private):** Parakeet and Whisper run entirely on your machine — the audio never leaves the browser. TinyASR (beta) is small and fast, works well on older computers with no graphics card, and covers the languages and variants of its pinned catalog with punctuation and word timings; accuracy varies by language ([notes](docs/tinyasr-prototype.md)). With Settings ▸ Experimental features on, a More languages tab adds models made for one language each, starting with Swecha Gonthuka for Telugu.
 - **Cloud (bring your own key):** AssemblyAI, Deepgram, and Hugging Face or DeepInfra (Nemotron, Whisper or Qwen) — fast, accurate, with word‑level timing. A DeepInfra key also labels speakers with Nemotron.
 
 Every engine is a converter and a client, and a new one is the same two files: see [Adding a speech-to-text engine](docs/adding-an-stt-engine.md).
 
 <img alt="Transcribe dialog — local engines" src="docs/images/transcribe-dialog-local.png" width="330"> <img alt="Transcribe dialog — cloud engines" src="docs/images/transcribe-dialog-cloud.png" width="330">
+
+<details>
+<summary>TinyASR (beta)</summary>
+
+<img alt="Transcribe dialog — TinyASR (beta)" src="docs/images/transcribe-dialog-tinyasr.png" width="330">
+
+</details>
 
 ### Already have a transcript? Align it
 

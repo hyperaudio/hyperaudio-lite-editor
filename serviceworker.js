@@ -31,11 +31,12 @@ const LEGACY_CACHES = ['pwa'];
 // (see keyFor), so nothing here carries a ?v=. A unit test checks the list
 // against index.html: a script added there and not here fails it.
 const PRECACHE = [
+  'js/tinyasr-config.js', 'js/converters/tinyasr.js', 'js/hyperaudio-lite-editor-tinyasr.js', 'js/tinyasr.worker.js',
   // the page
   './', 'manifest.json',
   // styles
   'css/hyperaudio-lite-editor.css', 'css/hyperaudio-lite-player.css', 'css/tailwind-min.css',
-  // the editor's own scripts, and the three transcription workers
+  // the editor's own scripts, and the four transcription workers
   'js/a11y.js', 'js/audio-source.js', 'js/caption-abbreviations.js', 'js/cloud-audio.js',
   'js/caption-speaker-colours.js', 'js/caption.js', 'js/editor-audio-cut.js',
   'js/editor-core.js', 'js/editor-file-menu.js', 'js/editor-main.js',
